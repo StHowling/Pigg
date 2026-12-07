@@ -13,7 +13,11 @@ export function seedData() {
   data.settings = [{
     id: 'settings',
     weight_unit: 'lb',
-    last_backup_at: null
+    last_backup_at: null,
+    rest_auto_start: true,
+    rest_default_seconds: 90,
+    rest_sound_enabled: true,
+    rest_timer: null
   }];
   return data;
 }

@@ -1,3 +1,4 @@
+import {restTimerIsLinked} from './rest-timer.js';
 import { collections } from './validation.js';
 export function businessErrors(data) {
   const errors = [];
@@ -58,6 +59,14 @@ export function businessErrors(data) {
       check(!nestedIds.has(set.id), 'set.id', '重复 ID');
       nestedIds.add(set.id);
     }
+  }
+  const timer=data.settings[0]?.rest_timer;
+  if(timer){
+    check(restTimerIsLinked(timer,data),'settings.rest_timer','计时器必须关联活动训练及已完成的工作组');
+    check(timer.status==='running'?date(timer.end_at)&&timer.remaining_ms===null:timer.end_at===null&&Number.isFinite(timer.remaining_ms),'settings.rest_timer','运行时间与暂停状态不一致');
+    check(timer.status!=='finished'||timer.remaining_ms===0,'settings.rest_timer.remaining_ms','已结束计时器剩余时长须为 0');
+    check(timer.notified_at===null||date(timer.notified_at),'settings.rest_timer.notified_at','提醒时间格式错误');
+    check(timer.status==='finished'||timer.notified_at===null,'settings.rest_timer.notified_at','未结束计时器不能标记已提醒');
   }
   check(data.profile.length <= 1, 'profile', '最多一个用户资料');
   check(data.settings.length <= 1, 'settings', '最多一个设置对象');

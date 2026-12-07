@@ -1,3 +1,5 @@
+import {mountRestTimer} from './rest-ui.js';
+import {timerAfterSetChange,restTimerIsLinked,validRestSeconds,DEFAULT_REST_SECONDS} from './rest-timer.js';
 import {chooseAction} from './dialogs.js';
 import {chooseExercise, matchesExercise, filterOptions, equipmentLabel, muscleLabel} from './exercises.js';
 import {hasPlanChanges, shouldAskPlanUpdate, workoutStructure, planVersionFromWorkout} from './workout-plan.js';
@@ -22,6 +24,7 @@ let db,
   data,
   schema,
   lastCommitted,
+  restUi,
   queue = Promise.resolve(),
   draft = '',
   historyId = null;
@@ -37,6 +40,7 @@ function error(e) {
   $('#error').textContent = e.message || e;
 }
 async function save() {
+  const settings=data.settings?.[0];if(settings?.rest_timer&&!restTimerIsLinked(settings.rest_timer,data))settings.rest_timer=null;
   status.textContent = '保存中…';
   const snapshot = structuredClone(data);
   const pending = queue.catch(() => {}).then(async () => {
@@ -86,9 +90,10 @@ function render() {
   } else if (page === 'history') {
     view.innerHTML = `<h1>训练历史</h1>${button('补录训练', 'backfill')}<label>开始日期<input id="from" type="date"></label><label>结束日期<input id="to" type="date"></label><label>计划<select id="filter-plan"><option value="">全部</option>${data.plans.map(p => `<option value="${esc(p.id)}">${esc(data.plan_versions.find(v => v.plan_id === p.id)?.name || p.id)}</option>`).join('')}</select></label><label>动作<select id="filter-ex"><option value="">全部</option>${data.exercises.map(e => `<option value="${esc(e.id)}">${esc(exerciseLabel(e))}</option>`).join('')}</select></label>${button('筛选', 'filter')}<div id="history-list">${historyList(data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)))}</div>`;
   } else {
-    view.innerHTML = `<h1>数据</h1><h2>个人资料</h2><textarea id="profile" rows="5">${esc(JSON.stringify(data.profile[0], null, 2))}</textarea>${button('保存资料', 'profile')}<details id="exercise-library"><summary>动作库（${data.exercises.length} 个动作）</summary>${libraryFilters()}<div id="exercise-list">${data.exercises.map(e => `<p data-exercise-id="${esc(e.id)}"><strong>${esc(exerciseLabel(e))}</strong><small>${esc(equipmentLabel(e))} · ${esc(muscleLabel(e))}</small> ${button('编辑', 'edit-ex', `data-id="${esc(e.id)}"`)}${button(e.archived ? '恢复' : '归档', 'archive-ex', `data-id="${esc(e.id)}"`)}</p>`).join('')}</div><textarea id="exercise-json" placeholder='{"name":"新动作","tracking_type":"weight_reps","laterality":"bilateral"}'></textarea>${button('保存动作', 'save-ex')}</details><h2>交换与备份</h2><p>最近发起备份：${esc(data.settings[0]?.last_backup_at ? when(data.settings[0].last_backup_at) : '尚未备份')}</p><label>开始日期<input id="export-from" type="date"></label><label>结束日期<input id="export-to" type="date"></label>${button('导出分析数据', 'analysis')}${button('导出全部计划', 'plans-export')}${button('完整备份', 'backup')}${button('复制分析 JSON', 'copy-analysis')}<label>JSON 文件<input id="file" type="file" accept=".json,application/json"></label><textarea id="json" rows="10">${esc(draft)}</textarea>${button('校验并预览', 'check')}${button('合并导入', 'import')}${button('完整替换恢复', 'restore')}<pre id="preview"></pre>`;
+    view.innerHTML = `<h1>数据</h1><h2>个人资料</h2><textarea id="profile" rows="5">${esc(JSON.stringify(data.profile[0], null, 2))}</textarea>${button('保存资料', 'profile')}${restSettings()}<details id="exercise-library"><summary>动作库（${data.exercises.length} 个动作）</summary>${libraryFilters()}<div id="exercise-list">${data.exercises.map(e => `<p data-exercise-id="${esc(e.id)}"><strong>${esc(exerciseLabel(e))}</strong><small>${esc(equipmentLabel(e))} · ${esc(muscleLabel(e))}</small> ${button('编辑', 'edit-ex', `data-id="${esc(e.id)}"`)}${button(e.archived ? '恢复' : '归档', 'archive-ex', `data-id="${esc(e.id)}"`)}</p>`).join('')}</div><textarea id="exercise-json" placeholder='{"name":"新动作","tracking_type":"weight_reps","laterality":"bilateral"}'></textarea>${button('保存动作', 'save-ex')}</details><h2>交换与备份</h2><p>最近发起备份：${esc(data.settings[0]?.last_backup_at ? when(data.settings[0].last_backup_at) : '尚未备份')}</p><label>开始日期<input id="export-from" type="date"></label><label>结束日期<input id="export-to" type="date"></label>${button('导出分析数据', 'analysis')}${button('导出全部计划', 'plans-export')}${button('完整备份', 'backup')}${button('复制分析 JSON', 'copy-analysis')}<label>JSON 文件<input id="file" type="file" accept=".json,application/json"></label><textarea id="json" rows="10">${esc(draft)}</textarea>${button('校验并预览', 'check')}${button('合并导入', 'import')}${button('完整替换恢复', 'restore')}<pre id="preview"></pre>`;
   }
   if($('#exercise-library')){if(libraryState){$('#exercise-library').open=libraryState.open;$('#exercise-search').value=libraryState.query;$('#exercise-equipment').value=libraryState.equipment;$('#exercise-muscle').value=libraryState.muscle;$('#exercise-status').value=libraryState.status;}filterLibrary();}
+  restUi?.render();
 }
 function field(label, key, value) {
   return `<label>${label}<input type="number" min="0" inputmode="decimal" data-field="${key}" value="${esc(value)}"></label>`;
@@ -155,6 +160,14 @@ view.addEventListener('input', async event => {
   }
 });
 view.addEventListener('change', async event => {
+  if(['rest-auto-setting','rest-sound-setting','rest-default-seconds'].includes(event.target.id)){
+    try{const target=event.target,settings=data.settings[0];
+      if(target.id==='rest-default-seconds'){const value=Number(target.value);if(!validRestSeconds(value))throw new Error('默认休息须大于 0 且不超过 86400 秒');settings.rest_default_seconds=value;}
+      else settings[target.id==='rest-auto-setting'?'rest_auto_start':'rest_sound_enabled']=target.checked;
+      await save();restUi?.render();
+    }catch(e){error(e);}return;
+  }
+
   if(['exercise-equipment','exercise-muscle','exercise-status'].includes(event.target.id)){filterLibrary();return;}
   if (event.target.id === 'file' || event.target.id === 'plan-file') {
     try {
@@ -218,13 +231,17 @@ view.addEventListener('click', async event => {
       set.rir = b.dataset.rir === '' ? null : b.dataset.rir === '5+' ? '5+' : Number(b.dataset.rir);
       await save();
       render();
+    } else if (action === 'test-rest-sound') {
+      await restUi?.testSound();
     } else if (action === 'done') {
+      restUi?.prepareSound();
       if (!set.completed) {
         const errs = completionErrors(ex, set);
         if (errs.length) throw new Error(errs.join('；'));
       }
       set.completed = !set.completed;
       set.completed_at = set.completed ? new Date().toISOString() : null;
+      data.settings[0].rest_timer=timerAfterSetChange(data.settings[0],w,ex,set);
       await save();
       render();
     } else if (action === 'add-set') {
@@ -480,6 +497,7 @@ try {
   for (const entry of catalog) { const existing = data.exercises.find(e => e.id === entry.id); if (!existing) data.exercises.push(structuredClone(entry)); else for (const [key,value] of Object.entries(entry)) if (!Object.hasOwn(existing,key)) existing[key] = structuredClone(value); }
   await save();
   status.textContent = '已保存';
+  restUi=mountRestTimer({getData:()=>data,persist:save,onError:error});
   render();
   await setupUpdates({beforeReload:async()=>{await queue;if(active()&&!confirm('训练记录已保存。现在更新并恢复当前训练？'))throw new Error('已暂缓更新，可继续训练');},onError:error});
 } catch (e) {
@@ -549,4 +567,9 @@ async function discardWorkout(workout){
  if(!workout||workout.status!=='active')throw new Error('只能放弃进行中的训练');
  if(!confirm('放弃将永久删除本次训练的全部录入，不加入历史。已单独保存的计划版本会保留。确认放弃？'))return;
  data.workouts=data.workouts.filter(w=>w.id!==workout.id);await save();historyId=null;location.hash='home';
+}
+
+function restSettings(){
+ const settings=data.settings[0];
+ return `<details id="rest-settings"><summary>休息计时器设置</summary><label class="rest-check"><input id="rest-auto-setting" type="checkbox" ${settings.rest_auto_start!==false?'checked':''}>完成工作组后自动计时</label><label>默认休息时长（秒）<input id="rest-default-seconds" type="number" min="1" max="86400" inputmode="numeric" value="${esc(settings.rest_default_seconds||DEFAULT_REST_SECONDS)}"></label><label class="rest-check"><input id="rest-sound-setting" type="checkbox" ${settings.rest_sound_enabled!==false?'checked':''}>到时播放提醒音</label>${button('试播提醒音','test-rest-sound')}<p>计划 rest_seconds 优先；未指定时使用默认值。设为 0 的计划动作不自动计时，热身组也不自动启动。暂停、调整与手动计时均不影响训练录入。</p><p>iPhone 首次使用可试播以启用声音。锁屏及后台提醒取决于系统；回到页面后按真实时间校准。</p></details>`;
 }

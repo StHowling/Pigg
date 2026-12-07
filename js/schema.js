@@ -21,6 +21,7 @@ export function validateSchema(value, schema) {
       if (node.pattern && !new RegExp(node.pattern).test(value)) errors.push(`${path}: 格式错误`);
     }
     if (typeof value === 'number' && node.minimum !== undefined && value < node.minimum) errors.push(`${path}: 必须至少为 ${node.minimum}`);
+    if (typeof value === 'number' && node.maximum !== undefined && value > node.maximum) errors.push(`${path}: 不得大于 ${node.maximum}`);
     if (Array.isArray(value)) {
       if (node.minItems && value.length < node.minItems) errors.push(`${path}: 数组过短`);
       if (node.maxItems && value.length > node.maxItems) errors.push(`${path}: 数组过长`);

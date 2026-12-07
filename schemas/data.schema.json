@@ -250,7 +250,8 @@
                   "number",
                   "null"
                 ],
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 86400
               },
               "warmup_sets": {
                 "type": "integer",
@@ -501,6 +502,88 @@
         "id": {
           "type": "string",
           "minLength": 1
+        },
+        "rest_auto_start": {
+          "type": "boolean"
+        },
+        "rest_sound_enabled": {
+          "type": "boolean"
+        },
+        "rest_default_seconds": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 86400
+        },
+        "rest_timer": {
+          "$ref": "#/$defs/rest_timer"
+        }
+      }
+    },
+    "rest_timer": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "id",
+        "workout_id",
+        "set_id",
+        "label",
+        "duration_seconds",
+        "status",
+        "end_at",
+        "remaining_ms",
+        "notified_at"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workout_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "set_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "duration_seconds": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 86400
+        },
+        "status": {
+          "enum": [
+            "running",
+            "paused",
+            "finished"
+          ]
+        },
+        "end_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remaining_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "notified_at": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     }

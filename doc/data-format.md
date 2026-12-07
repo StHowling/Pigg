@@ -59,3 +59,13 @@ python scripts/import_hevy.py /outside/repo/hevy.csv --mapping /outside/repo/map
 分侧记录左右组数相同时按每侧组数生成目标；左右不等、共用与分侧混合或没有工作组时，不擅自生成不匹配的计划，提示用户在计划页明确组数。拒绝更新不影响已保存的本次训练记录。空编排不能覆盖计划。计划已有其他新版本时会先提示，新版本均保留。
 
 结束训练支持保存、保存并更新计划、放弃录入和继续。放弃需明确确认，删除本次活动 Workout，不写入历史；此前已单独确认保存的计划版本不随训练删除。
+
+## 休息计时器
+
+AppSettings 可保存 rest_auto_start（默认 true）、rest_default_seconds（默认 90 秒）、rest_sound_enabled（默认 true）和 rest_timer。rest_timer 为 null 或单个活动计时器对象；它是应用状态，不属于训练组观测，完整备份保留，分析导出不包含设置。
+
+计时器包含 id、workout_id、set_id（手动计时为 null）、label、duration_seconds、status、end_at、remaining_ms 和 notified_at。status 为 running、paused 或 finished；运行时 end_at 为 ISO 8601 截止时间、remaining_ms=null，暂停时 end_at=null、remaining_ms 为冻结的剩余毫秒，结束时剩余为 0。notified_at 表示已处理一次到时提醒，不保证系统实际播放声音。
+
+完成活动训练中的 working 组才触发自动计时。计划 rest_seconds 优先，未指定时回退默认；0 表示该动作不自动计时。新完成组替换上一个计时器。热身组和历史编辑不启动自动计时；撤销对应组、删除对应工作组或动作，以及结束或放弃训练，会在同一持久化事务中清理相关计时器。休息时长上限为 86400 秒。
+
+剩余时间由 Date.now 与截止时间计算，暂停剩余独立保存；后台定时回调是否执行不影响回到页面后的时间校准。加减时间保持暂停状态；到时后增加时间可重新启动。自动启动与声音偏好分别保存，关闭自动启动不会取消当前时钟。到时处理标记避免刷新或回到前台后重复提醒。iPhone 声音受用户手势、静音及后台策略影响，界面提供试播入口，前台显示结束状态。
