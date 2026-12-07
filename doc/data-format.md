@@ -66,6 +66,14 @@ AppSettings 可保存 rest_auto_start（默认 true）、rest_default_seconds（
 
 计时器包含 id、workout_id、set_id（手动计时为 null）、label、duration_seconds、status、end_at、remaining_ms 和 notified_at。status 为 running、paused 或 finished；运行时 end_at 为 ISO 8601 截止时间、remaining_ms=null，暂停时 end_at=null、remaining_ms 为冻结的剩余毫秒，结束时剩余为 0。notified_at 表示已处理一次到时提醒，不保证系统实际播放声音。
 
-完成活动训练中的 working 组才触发自动计时。计划 rest_seconds 优先，未指定时回退默认；0 表示该动作不自动计时。新完成组替换上一个计时器。热身组和历史编辑不启动自动计时；撤销对应组、删除对应工作组或动作，以及结束或放弃训练，会在同一持久化事务中清理相关计时器。休息时长上限为 86400 秒。
+完成活动训练中的力量 working 组才触发自动计时；有氧和活动度不触发。计划 rest_seconds 优先，未指定时回退默认；0 表示该动作不自动计时。新完成组替换上一个计时器。热身组和历史编辑不启动自动计时；撤销对应组、删除对应工作组或动作，以及结束或放弃训练，会在同一持久化事务中清理相关计时器。休息时长上限为 86400 秒。
 
 剩余时间由 Date.now 与截止时间计算，暂停剩余独立保存；后台定时回调是否执行不影响回到页面后的时间校准。加减时间保持暂停状态；到时后增加时间可重新启动。自动启动与声音偏好分别保存，关闭自动启动不会取消当前时钟。到时处理标记避免刷新或回到前台后重复提醒。iPhone 声音受用户手势、静音及后台策略影响，界面提供试播入口，前台显示结束状态。
+
+## 实际训练回顾与分析导出（v0.1.11）
+
+- Exercise 可选 `activity_type` 为 `strength`、`cardio`、`mobility`、`other`。优先采用快照显式值；旧快照按稳定动作 ID 查内置分类，未知默认 strength。力量热身、力量工作组、有氧、活动度分别汇总，不用 duration 区分力量与有氧。未完成组不计入统计。
+- 结束训练时列出已有合法录入但未确认的组（含可能尚未执行的预填值）。用户可以返回逐组确认或保留草稿；不自动确认，也不推测时间。
+- 完成确认时间线按 completed_at 排序，未知时间单独列出，时间相同不推测顺序。计划动作顺序保留在 PlanVersion，Workout.exercises 是可编辑列表顺序，时间戳仅代表确认时间，不是动作开始或真实执行顺序。
+- 历史动作归属修正只接受记录类型、侧别、负重字段及活动分类兼容的动作；保留全部 Set、原始计划引用和 target。`exercise_corrections` 记录原动作 ID、快照与修正时间；此前 `last` 仅是原动作参考，不能当作新动作的可比历史。
+- 完整和精简分析包均提供顶层 `analysis_metadata`，包含每场训练分类统计、确认时间线（known/unknown），不修改 `data` 中的观测或计划。完整分析仍可按旧规则导入。精简分析包 `analysis_metadata.compact=true` 只供分析，不允许导入/恢复；其副本移除 `last.last`、`last.source.raw`，保留 immediate prior 的观测字段、来源信息及可用原始日期/名称（`last.source.workout_context_raw`）。实际组的 `source.raw` 和完整备份不变。新训练预填只保存直接上一组参考，不递归复制旧 last。

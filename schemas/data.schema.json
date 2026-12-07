@@ -163,6 +163,14 @@
         "catalog_version": {
           "type": "integer",
           "minimum": 1
+        },
+        "activity_type": {
+          "enum": [
+            "strength",
+            "cardio",
+            "mobility",
+            "other"
+          ]
         }
       }
     },

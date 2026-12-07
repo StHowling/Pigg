@@ -124,7 +124,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 1
+        "catalog_version": 1,
+        "activity_type": "cardio"
       },
       {
         "id": "row",
@@ -226,7 +227,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 1
+        "catalog_version": 1,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_3fbf83e9a396b981f596ada3",
@@ -268,7 +270,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 1
+        "catalog_version": 1,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_0a05cd47f9f32f1b6fbe6d7b",
@@ -290,7 +293,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 1
+        "catalog_version": 1,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_862c82bfe0a8372fd5e356be",
@@ -332,7 +336,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 1
+        "catalog_version": 1,
+        "activity_type": "cardio"
       },
       {
         "id": "squat",
@@ -414,7 +419,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 1
+        "catalog_version": 1,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_3fba3b117437777147c67369",
@@ -2454,7 +2460,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 2
+        "catalog_version": 2,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_2bc341be6d9aa5e8e6f2402a",
@@ -2479,7 +2486,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 2
+        "catalog_version": 2,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_f93db95ccd2fb84a54f8cc91",
@@ -2504,7 +2512,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 2
+        "catalog_version": 2,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_6f86a18531cee699c9d7fe8f",
@@ -2529,7 +2538,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 2
+        "catalog_version": 2,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_c033efd3f8c48e2dbc3fc517",
@@ -2553,7 +2563,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 2
+        "catalog_version": 2,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_8c27baaee8ff51725a6f2bac",
@@ -2577,7 +2588,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 2
+        "catalog_version": 2,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_8e12851faa1fd85cef0bb110",
@@ -2602,7 +2614,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 2
+        "catalog_version": 2,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_3a6d8d912bdf78e9e8007d9c",
@@ -2626,7 +2639,8 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "",
-        "catalog_version": 2
+        "catalog_version": 2,
+        "activity_type": "cardio"
       },
       {
         "id": "exercise_c2312e97f663e0efb38dc465",
@@ -2647,7 +2661,62 @@
         "laterality": "bilateral",
         "archived": false,
         "notes": "仅记录活动时间；具体动作可写入备注。",
-        "catalog_version": 2
+        "catalog_version": 2,
+        "activity_type": "mobility"
+      },
+      {
+        "id": "exercise_205c71b29001627f90cad99b",
+        "name": "Swiss Ball Rollout",
+        "name_en": "Swiss Ball Rollout",
+        "name_zh": "跪姿瑜伽球前滚",
+        "aliases": [
+          "跪姿瑜伽球前滚",
+          "Swiss Ball Rollout",
+          "Stability Ball Rollout",
+          "Exercise Ball Rollout",
+          "瑜伽球前滚",
+          "瑞士球前滚"
+        ],
+        "equipment": "stability_ball",
+        "primary_muscles": [
+          "core",
+          "abdominals"
+        ],
+        "secondary_muscles": [
+          "latissimus_dorsi",
+          "shoulders"
+        ],
+        "tracking_type": "bodyweight_reps",
+        "laterality": "bilateral",
+        "archived": false,
+        "notes": "前臂支撑球体，记录跪姿前滚次数；球大小和动作行程可在备注中记录。与健腹轮独立记录。",
+        "catalog_version": 3
+      },
+      {
+        "id": "exercise_9b8b7787715a5dbcd8b3e2cb",
+        "name": "Converging Chest Press (Machine)",
+        "name_en": "Converging Chest Press (Machine)",
+        "name_zh": "汇聚式器械推胸",
+        "aliases": [
+          "汇聚式器械推胸",
+          "Converging Chest Press (Machine)",
+          "Converging Chest Press",
+          "Converging Machine Chest Press",
+          "汇聚式推胸"
+        ],
+        "equipment": "machine",
+        "primary_muscles": [
+          "chest"
+        ],
+        "secondary_muscles": [
+          "triceps",
+          "front_deltoids"
+        ],
+        "tracking_type": "weight_reps",
+        "laterality": "bilateral",
+        "archived": false,
+        "notes": "按同一台器械的配重口径记录；不同器械负重不可直接比较。",
+        "catalog_version": 3
       }
     ],
     "plans": [],

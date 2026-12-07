@@ -1,3 +1,4 @@
+import { activityType } from './workout-review.js';
 export const DEFAULT_REST_SECONDS = 90;
 export const MAX_REST_SECONDS = 86400;
 export function validRestSeconds(value, {
@@ -80,7 +81,7 @@ export function finishExpiredRest(timer, now = Date.now()) {
 export function timerAfterSetChange(settings, workout, instance, set, now = Date.now()) {
   const current = settings.rest_timer || null;
   if (!set.completed && current?.workout_id === workout.id && current.set_id === set.id) return null;
-  if (workout.status !== 'active' || !set.completed || set.set_type !== 'working' || settings.rest_auto_start === false) return current;
+  if (workout.status !== 'active' || !set.completed || set.set_type !== 'working' || activityType(instance.snapshot) !== 'strength' || settings.rest_auto_start === false) return current;
   const seconds = restSeconds(settings, instance.target?.rest_seconds);
   return seconds === 0 ? null : createRestTimer({
     workoutId: workout.id,
@@ -97,5 +98,5 @@ export function restTimerIsLinked(timer, data) {
   if (!timer) return true;
   const workout = data.workouts.find(w => w.id === timer.workout_id && w.status === 'active');
   if (!workout) return false;
-  return timer.set_id === null || workout.exercises.some(e => e.sets.some(s => s.id === timer.set_id && s.completed && s.set_type === 'working'));
+  return timer.set_id === null || workout.exercises.some(e => activityType(e.snapshot)==='strength' && e.sets.some(s => s.id === timer.set_id && s.completed && s.set_type === 'working'));
 }

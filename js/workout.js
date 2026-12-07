@@ -76,7 +76,9 @@ export function startWorkout(data, versionId = null, {inheritHistory = false} = 
       s.reps = inheritHistory ? prior?.reps ?? planReps ?? null : planReps ?? prior?.reps ?? null;
       s.duration_seconds = inheritHistory ? prior?.duration_seconds ?? planDuration ?? null : planDuration ?? prior?.duration_seconds ?? null;
       s.distance_meters = prior?.distance_meters ?? null;
-      s.last = prior ? structuredClone(prior) : null;
+      // Prior is reference data, not a recursive copy of the whole training history.
+      if (prior) { const {last: olderReference, ...reference} = prior; s.last = structuredClone(reference); }
+      else s.last = null;
     });
     workout.exercises.push(instance);
   }
