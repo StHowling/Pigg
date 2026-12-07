@@ -477,6 +477,18 @@
             "history_first",
             "plan_first"
           ]
+        },
+        "plan_sync_version_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plan_sync_structure": {
+          "type": "string"
+        },
+        "plan_update_dismissed_structure": {
+          "type": "string"
         }
       }
     },

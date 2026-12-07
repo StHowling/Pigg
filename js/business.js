@@ -27,6 +27,7 @@ export function businessErrors(data) {
   data.workouts.forEach((w, i) => {
     const p = `workouts[${i}]`;
     check(!w.plan_version_id || versions.has(w.plan_version_id), p + '.plan_version_id', '引用不存在');
+    check(!w.plan_sync_version_id || versions.has(w.plan_sync_version_id), p + '.plan_sync_version_id', '计划更新版本引用不存在');
     check(date(w.started_at), p + '.started_at', '需要带时区的时间');
     check(['active', 'finished'].includes(w.status), p + '.status', '无效状态');
     check(w.status !== 'finished' || date(w.ended_at) && (Date.parse(w.ended_at) >= Date.parse(w.started_at) || w.source?.time_anomaly === true), p + '.ended_at', '结束时间必填且不得早于开始');

@@ -49,3 +49,13 @@ python scripts/import_hevy.py /outside/repo/hevy.csv --mapping /outside/repo/map
 顶层六个实体集合的数组顺序不表达业务顺序，导出时按 ID 稳定排序；训练动作、训练组和计划动作的嵌套数组顺序必须保留。当前计划版本按 created_at 选择，时间相同时按 ID 稳定排序；新版本的 created_at 应晚于上一版本。
 
 动作可选 name_zh、name_en、aliases、equipment、primary_muscles、secondary_muscles 和 record_weight。中英文名称不改变稳定 ID。迁移支持 `--timezone America/Indiana/Indianapolis`，逐日期应用夏令时；`--catalog` 关联公开动作库，`--report` 保存迁移计数。所有原始 CSV 和转换 JSON 放在被 Git 忽略的 data 目录或仓库外。
+
+## 训练编排与计划更新
+
+训练中的增删、替换、排序、跳过及热身或工作组数量变更，默认只影响当前 Workout。存在关联 PlanVersion 时，界面提示“更新计划”或“仅本次训练”；同一编排选择仅本次后不重复提示，后续再次修改才重新询问。单纯录入实际重量、次数或 RIR 不触发目标更新。
+
+保存时新建 PlanVersion，采用当前未跳过动作的顺序、工作组及热身组数。已有动作保留启动时的目标，新增或替换动作只生成编排，不将实际观测当作目标。当前 Workout.plan_version_id 保持原引用；可选 plan_sync_version_id 记录本次明确保存出的新版本，分析导出同时包含两个相关版本。
+
+分侧记录左右组数相同时按每侧组数生成目标；左右不等、共用与分侧混合或没有工作组时，不擅自生成不匹配的计划，提示用户在计划页明确组数。拒绝更新不影响已保存的本次训练记录。空编排不能覆盖计划。计划已有其他新版本时会先提示，新版本均保留。
+
+结束训练支持保存、保存并更新计划、放弃录入和继续。放弃需明确确认，删除本次活动 Workout，不写入历史；此前已单独确认保存的计划版本不随训练删除。

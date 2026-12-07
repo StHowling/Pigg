@@ -1,3 +1,6 @@
+import {chooseAction} from './dialogs.js';
+import {chooseExercise, matchesExercise, filterOptions, equipmentLabel, muscleLabel} from './exercises.js';
+import {hasPlanChanges, shouldAskPlanUpdate, workoutStructure, planVersionFromWorkout} from './workout-plan.js';
 import {setupUpdates} from './updates.js';
 import {catalog, exerciseLabel} from './catalog.js';
 import { openDatabase, readAll, commitChanges } from './db.js';
@@ -57,6 +60,7 @@ async function save() {
 const currentVersion = planId => data.plan_versions.filter(v => v.plan_id === planId).sort((a, b) => Date.parse(a.created_at || '1970-01-01T00:00:00Z') - Date.parse(b.created_at || '1970-01-01T00:00:00Z') || a.id.localeCompare(b.id)).at(-1);
 const active = () => data.workouts.find(w => w.status === 'active');
 function render() {
+  const libraryState = $('#exercise-library') ? {open:$('#exercise-library').open,query:$('#exercise-search')?.value||'',equipment:$('#exercise-equipment')?.value||'',muscle:$('#exercise-muscle')?.value||'',status:$('#exercise-status')?.value||'active'} : null;
   const [page = 'home', recordId] = location.hash.slice(1).split('/');
   if (page === 'workout' && recordId) historyId = recordId;
   $('#error').textContent = '';
@@ -78,12 +82,13 @@ function render() {
       location.hash = 'home';
       return;
     }
-    view.innerHTML = `<h1>${esc(w.name)}</h1>${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>已完成 ${w.exercises.flatMap(e => e.sets).filter(s => s.completed && s.set_type === 'working').length} 个工作组${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>${button('保存训练时间', 'save-times')}` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${e.snapshot.laterality === 'unilateral' ? (e.sets.some(s => s.rep_count_mode === 'unknown') ? '单侧动作 · 历史计数口径未知' : '每侧记录') : e.snapshot.laterality === 'unknown' ? '原始侧别未知' : '双侧'} · ${esc(e.snapshot.tracking_type)}</p>${e.target ? `<p>目标：${e.target.target_sets} 组 · RIR ${esc(e.target.target_rir ?? '未知')} · ${esc(JSON.stringify(e.target.target_rep_range ?? ''))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}<label>添加动作<select id="exercise-choice">${data.exercises.filter(e => !e.archived).map(e => `<option value="${esc(e.id)}">${esc(exerciseLabel(e))}</option>`).join('')}</select></label>${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish') : button('返回历史', 'history')} `;
+    view.innerHTML = `<h1>${esc(w.name)}</h1>${planUpdateNotice(w)}${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>已完成 ${w.exercises.flatMap(e => e.sets).filter(s => s.completed && s.set_type === 'working').length} 个工作组${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>${button('保存训练时间', 'save-times')}` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${e.snapshot.laterality === 'unilateral' ? (e.sets.some(s => s.rep_count_mode === 'unknown') ? '单侧动作 · 历史计数口径未知' : '每侧记录') : e.snapshot.laterality === 'unknown' ? '原始侧别未知' : '双侧'} · ${esc(e.snapshot.tracking_type)}</p>${e.target ? `<p>目标：${e.target.target_sets} 组 · RIR ${esc(e.target.target_rir ?? '未知')} · ${esc(JSON.stringify(e.target.target_rep_range ?? ''))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('下移', 'move-ex-down', `data-e="${ei}"`)}${button('在此后添加动作', 'insert-ex', `data-e="${ei}"`)}${button('替换动作', 'replace-ex', `data-e="${ei}"`)}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish')+button('放弃本次录入','discard')+(hasPlanChanges(data,w)?button('按本次编排更新计划','sync-plan'):'') : button('返回历史', 'history')} `;
   } else if (page === 'history') {
     view.innerHTML = `<h1>训练历史</h1>${button('补录训练', 'backfill')}<label>开始日期<input id="from" type="date"></label><label>结束日期<input id="to" type="date"></label><label>计划<select id="filter-plan"><option value="">全部</option>${data.plans.map(p => `<option value="${esc(p.id)}">${esc(data.plan_versions.find(v => v.plan_id === p.id)?.name || p.id)}</option>`).join('')}</select></label><label>动作<select id="filter-ex"><option value="">全部</option>${data.exercises.map(e => `<option value="${esc(e.id)}">${esc(exerciseLabel(e))}</option>`).join('')}</select></label>${button('筛选', 'filter')}<div id="history-list">${historyList(data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)))}</div>`;
   } else {
-    view.innerHTML = `<h1>数据</h1><h2>个人资料</h2><textarea id="profile" rows="5">${esc(JSON.stringify(data.profile[0], null, 2))}</textarea>${button('保存资料', 'profile')}<details id="exercise-library"><summary>动作库（${data.exercises.length} 个动作）</summary><label>搜索动作（中英文）<input id="exercise-search" type="search" placeholder="例如：划船 / row"></label><div id="exercise-list">${data.exercises.map(e => `<p>${esc(exerciseLabel(e))} · ${esc(e.id)} ${button('编辑', 'edit-ex', `data-id="${esc(e.id)}"`)}${button(e.archived ? '恢复' : '归档', 'archive-ex', `data-id="${esc(e.id)}"`)}</p>`).join('')}</div><textarea id="exercise-json" placeholder='{"name":"新动作","tracking_type":"weight_reps","laterality":"bilateral"}'></textarea>${button('保存动作', 'save-ex')}</details><h2>交换与备份</h2><p>最近发起备份：${esc(data.settings[0]?.last_backup_at ? when(data.settings[0].last_backup_at) : '尚未备份')}</p><label>开始日期<input id="export-from" type="date"></label><label>结束日期<input id="export-to" type="date"></label>${button('导出分析数据', 'analysis')}${button('导出全部计划', 'plans-export')}${button('完整备份', 'backup')}${button('复制分析 JSON', 'copy-analysis')}<label>JSON 文件<input id="file" type="file" accept=".json,application/json"></label><textarea id="json" rows="10">${esc(draft)}</textarea>${button('校验并预览', 'check')}${button('合并导入', 'import')}${button('完整替换恢复', 'restore')}<pre id="preview"></pre>`;
+    view.innerHTML = `<h1>数据</h1><h2>个人资料</h2><textarea id="profile" rows="5">${esc(JSON.stringify(data.profile[0], null, 2))}</textarea>${button('保存资料', 'profile')}<details id="exercise-library"><summary>动作库（${data.exercises.length} 个动作）</summary>${libraryFilters()}<div id="exercise-list">${data.exercises.map(e => `<p data-exercise-id="${esc(e.id)}"><strong>${esc(exerciseLabel(e))}</strong><small>${esc(equipmentLabel(e))} · ${esc(muscleLabel(e))}</small> ${button('编辑', 'edit-ex', `data-id="${esc(e.id)}"`)}${button(e.archived ? '恢复' : '归档', 'archive-ex', `data-id="${esc(e.id)}"`)}</p>`).join('')}</div><textarea id="exercise-json" placeholder='{"name":"新动作","tracking_type":"weight_reps","laterality":"bilateral"}'></textarea>${button('保存动作', 'save-ex')}</details><h2>交换与备份</h2><p>最近发起备份：${esc(data.settings[0]?.last_backup_at ? when(data.settings[0].last_backup_at) : '尚未备份')}</p><label>开始日期<input id="export-from" type="date"></label><label>结束日期<input id="export-to" type="date"></label>${button('导出分析数据', 'analysis')}${button('导出全部计划', 'plans-export')}${button('完整备份', 'backup')}${button('复制分析 JSON', 'copy-analysis')}<label>JSON 文件<input id="file" type="file" accept=".json,application/json"></label><textarea id="json" rows="10">${esc(draft)}</textarea>${button('校验并预览', 'check')}${button('合并导入', 'import')}${button('完整替换恢复', 'restore')}<pre id="preview"></pre>`;
   }
+  if($('#exercise-library')){if(libraryState){$('#exercise-library').open=libraryState.open;$('#exercise-search').value=libraryState.query;$('#exercise-equipment').value=libraryState.equipment;$('#exercise-muscle').value=libraryState.muscle;$('#exercise-status').value=libraryState.status;}filterLibrary();}
 }
 function field(label, key, value) {
   return `<label>${label}<input type="number" min="0" inputmode="decimal" data-field="${key}" value="${esc(value)}"></label>`;
@@ -123,7 +128,7 @@ function parse(text = $('#json')?.value) {
 view.addEventListener('input', async event => {
   try {
     const target = event.target;
-    if (target.id === 'exercise-search') { const query = target.value.trim().toLocaleLowerCase(); for (const row of document.querySelectorAll('#exercise-list > p')) row.hidden = !row.textContent.toLocaleLowerCase().includes(query); return; }
+    if (['exercise-search','exercise-equipment','exercise-muscle','exercise-status'].includes(target.id)) { filterLibrary(); return; }
     if (target.id === 'json' || target.id === 'plan-json') {
       draft = target.value;
       return;
@@ -150,6 +155,7 @@ view.addEventListener('input', async event => {
   }
 });
 view.addEventListener('change', async event => {
+  if(['exercise-equipment','exercise-muscle','exercise-status'].includes(event.target.id)){filterLibrary();return;}
   if (event.target.id === 'file' || event.target.id === 'plan-file') {
     try {
       const file=event.target.files[0];if(!file)return;
@@ -259,17 +265,39 @@ view.addEventListener('click', async event => {
       ex.skipped = !ex.skipped;
       await save();
       render();
-    } else if (action === 'add-ex') {
-      w.exercises.push(makeInstance(data.exercises.find(e => e.id === $('#exercise-choice').value), 1, data.profile[0]?.weight_unit || 'lb'));
-      await save();
-      render();
+    } else if (action === 'move-ex-down') {
+      if(ei<w.exercises.length-1)[w.exercises[ei],w.exercises[ei+1]]=[w.exercises[ei+1],w.exercises[ei]];
+      await save();render();
+    } else if (['add-ex','insert-ex','replace-ex'].includes(action)) {
+      const unfinished=w.exercises.findIndex(e=>!e.skipped&&e.sets.some(s=>!s.completed));
+      const position=action==='insert-ex'?ei+1:unfinished>=0?unfinished+1:w.exercises.length;
+      const choice=await chooseExercise(data.exercises,w.exercises,{position,replace:action==='replace-ex'});
+      if(!choice)return;
+      const exercise=data.exercises.find(e=>e.id===choice.exerciseId&&!e.archived);
+      if(!exercise)throw new Error('所选动作不存在或已归档');
+      if(action==='replace-ex'&&ex.sets.some(s=>s.completed||s.weight!==null||s.reps!==null||s.duration_seconds!==null||s.distance_meters!==null)&&!confirm('替换会清除当前动作已有的组录入，是否继续？'))return;
+      const instance=makeInstance(exercise,action==='replace-ex'?Math.max(1,ex.sets.filter(s=>s.set_type==='working').length):1,data.profile[0]?.weight_unit||'lb');
+      if(action==='replace-ex')w.exercises.splice(ei,1,instance);else w.exercises.splice(choice.position,0,instance);
+      await save();render();
+    } else if (action === 'dismiss-plan-update') {
+      w.plan_update_dismissed_structure=workoutStructure(w);await save();render();
+    } else if (action === 'sync-plan') {
+      const version=await reviewPlanUpdate(w);if(!version)return;
+      data.plan_versions.push(version);w.plan_sync_structure=workoutStructure(w);w.plan_sync_version_id=version.id;
+      await save();render();
     } else if (action === 'finish') {
-      if (!confirm('结束训练？未完成组保留，但不计入实际结果。')) return;
-      w.status = 'finished';
-      w.ended_at = new Date().toISOString();
-      await save();
-      historyId = null;
-      location.hash = 'history';
+      const choices=[{value:'save',label:'保存并结束训练'}];
+      if(hasPlanChanges(data,w))choices.push({value:'save-plan',label:'保存训练并更新计划'});
+      choices.push({value:'discard',label:'放弃本次录入',danger:true},{value:null,label:'继续训练'});
+      const choice=await chooseAction({id:'finish-options',title:'结束训练',message:`已完成 ${w.exercises.flatMap(e=>e.sets).filter(s=>s.completed).length} 组。未完成组保留草稿，但不计入实际结果。${shouldAskPlanUpdate(data,w)?'\n动作编排已变更，是否同时更新计划？':''}`,choices});
+      if(!choice)return;
+      if(choice==='discard'){await discardWorkout(w);return;}
+      let version=null;
+      if(choice==='save-plan'){version=await reviewPlanUpdate(w);if(!version)return;}
+      if(version){data.plan_versions.push(version);w.plan_sync_structure=workoutStructure(w);w.plan_sync_version_id=version.id;}
+      w.status='finished';w.ended_at=new Date().toISOString();await save();historyId=null;location.hash='history';
+    } else if (action === 'discard') {
+      await discardWorkout(w);
     } else if (action === 'delete-workout') {
       if (confirm('永久删除这次训练？')) {
         data.workouts = data.workouts.filter(w => w.id !== b.dataset.id);
@@ -391,7 +419,7 @@ view.addEventListener('click', async event => {
           to = $('#export-to').value;
         selected.workouts = selected.workouts.filter(w => w.status === 'finished' && (!from || w.started_at.slice(0, 10) >= from) && (!to || w.started_at.slice(0, 10) <= to));
         selected.settings = [];
-        const versionIds = new Set(selected.workouts.map(w => w.plan_version_id).filter(Boolean));
+        const versionIds = new Set(selected.workouts.flatMap(w => [w.plan_version_id,w.plan_sync_version_id]).filter(Boolean));
         selected.plan_versions = selected.plan_versions.filter(v => versionIds.has(v.id));
         const planIds = new Set(selected.plan_versions.map(v => v.plan_id));
         selected.plans = selected.plans.filter(p => planIds.has(p.id));
@@ -487,4 +515,38 @@ function choosePrefill() {
     dialog.addEventListener('cancel',event=>{event.preventDefault();finish(null);});
     document.body.append(dialog);dialog.showModal();
   });
+}
+
+function libraryFilters(){
+ const options=key=>filterOptions(data.exercises,key).map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('');
+ return `<label>搜索动作（中英文）<input id="exercise-search" type="search" placeholder="中文、英文、别名，例如：划船 / cable row"></label><div class="picker-filters"><label>器械<select id="exercise-equipment"><option value="">全部器械</option>${options('equipment')}</select></label><label>肌群<select id="exercise-muscle"><option value="">全部肌群</option>${options('primary_muscles')}</select></label><label>状态<select id="exercise-status"><option value="active">使用中</option><option value="all">全部动作</option><option value="archived">已归档</option></select></label></div><p id="exercise-count" role="status"></p>`;
+}
+function filterLibrary(){
+ const filter={query:$('#exercise-search').value,equipment:$('#exercise-equipment').value,muscle:$('#exercise-muscle').value,status:$('#exercise-status').value};
+ let count=0;
+ for(const row of document.querySelectorAll('#exercise-list > p')){
+  const exercise=data.exercises.find(e=>e.id===row.dataset.exerciseId);row.hidden=!exercise||!matchesExercise(exercise,filter);if(!row.hidden)count++;
+ }
+ $('#exercise-count').textContent=`找到 ${count} 个动作`;
+}
+function planUpdateNotice(workout){
+ if(workout.status!=='active'||!shouldAskPlanUpdate(data,workout))return '';
+ return `<aside class="notice plan-update" aria-label="训练计划更新"><p>本次动作编排已变更，是否更新训练计划？</p>${button('更新计划','sync-plan')}${button('仅本次训练','dismiss-plan-update')}</aside>`;
+}
+
+async function reviewPlanUpdate(workout){
+ const version=planVersionFromWorkout(data,workout);
+ const base=data.plan_versions.find(v=>v.id===workout.plan_version_id),latest=currentVersion(base.plan_id);
+ const summary=version.exercises.map((e,i)=>`${i+1}. ${exerciseLabel(data.exercises.find(x=>x.id===e.exercise_id))}：${e.target_sets} 个工作组、${e.warmup_sets||0} 个热身组`).join('\n');
+ const warning=latest.id!==(workout.plan_sync_version_id||base.id)?'\n该计划已有更新版本，本次将另存为最新版本，既有版本继续保留。':'';
+ const choice=await chooseAction({id:'plan-update-options',title:'确认更新训练计划',message:'按本次动作顺序和组数创建计划新版本，跳过的动作不进入新计划。已有动作保留原目标；新动作不推测目标重量、次数或 RIR。当前训练仍关联原始版本。'+warning+'\n\n'+summary,choices:[{value:'save',label:'保存计划新版本'},{value:null,label:'返回训练'}]});
+ if(!choice)return null;
+ const next=structuredClone(data);next.plan_versions.push(version);
+ const errors=[...validateSchema(packageData('backup',next),schema),...businessErrors(next)];if(errors.length)throw new Error(errors.join('\n'));
+ return version;
+}
+async function discardWorkout(workout){
+ if(!workout||workout.status!=='active')throw new Error('只能放弃进行中的训练');
+ if(!confirm('放弃将永久删除本次训练的全部录入，不加入历史。已单独保存的计划版本会保留。确认放弃？'))return;
+ data.workouts=data.workouts.filter(w=>w.id!==workout.id);await save();historyId=null;location.hash='home';
 }

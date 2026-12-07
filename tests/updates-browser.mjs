@@ -12,8 +12,8 @@ const server=createServer(async(req,res)=>{try{
  if(!file.startsWith(root+'/')&&!file.startsWith(root+'\\')){res.writeHead(403).end();return;}
  let content=await readFile(file);
  if(revision===0 && extname(file)==='.html')content=Buffer.from(content.toString().replace('<aside id="updates" aria-label="应用更新"></aside>',''));
- if(pathname==='/sw.js')content=Buffer.from(content.toString().replace('lifelog-v7',`lifelog-v7-update-test-${revision}`));
- if(pathname==='/js/updates.js')content=Buffer.from(content.toString().replace('0.1.7',`0.1.7-test-${revision}`));
+ if(pathname==='/sw.js')content=Buffer.from(content.toString().replace('lifelog-v8',`lifelog-v8-update-test-${revision}`));
+ if(pathname==='/js/updates.js')content=Buffer.from(content.toString().replace('0.1.8',`0.1.8-test-${revision}`));
  res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.json':'application/json','.css':'text/css','.svg':'image/svg+xml'})[extname(file)]||'application/octet-stream');res.end(content);
 }catch{res.writeHead(404).end();}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -21,7 +21,7 @@ const browser=await webkit.launch({headless:true,executablePath:process.env.PLAY
 try{
  const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();page.on('dialog',dialog=>dialog.accept());
  await page.goto(`http://127.0.0.1:${server.address().port}/update.html`);
- await page.getByRole('button',{name:'空白训练',exact:true}).click();await page.getByRole('button',{name:'添加动作',exact:true}).click();
+ await page.getByRole('button',{name:'空白训练',exact:true}).click();await page.getByRole('button',{name:'添加动作',exact:true}).click();await page.locator('#picker-results button').first().click();
  await page.locator('[data-field="weight"]').fill('90');await page.locator('[data-field="reps"]').fill('10');await page.getByRole('button',{name:'2',exact:true}).click();await page.getByRole('button',{name:'确认完成',exact:true}).click();await page.getByText('✓ 已完成',{exact:false}).waitFor();
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await page.getByRole('link',{name:'数据',exact:true}).click();assert.equal(await page.locator('#exercise-library').getAttribute('open'),null);

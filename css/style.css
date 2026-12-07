@@ -141,3 +141,7 @@ dialog button{display:block;width:100%;margin:8px 0 0}
 dialog [data-choice=cancel]{background:transparent;border-color:transparent;color:var(--muted)}
 
 @media(max-width:360px){main{padding-inline:10px}article{padding:12px}}
+
+#exercise-picker{width:min(580px,calc(100% - 24px));max-height:90dvh;overflow:auto}.picker-filters{display:flex;gap:8px;flex-wrap:wrap}.picker-filters label{flex:1 1 120px}.picker-results{max-height:34dvh;overflow:auto}.picker-results button{text-align:left;white-space:normal;overflow-wrap:anywhere}.picker-results small,#exercise-list small{display:block;opacity:.75;margin-top:4px}.picker-results button span{display:block}button.danger,[data-action="discard"]{color:light-dark(#9e2525,#ffb3b3);border-color:currentColor}.plan-update{margin:16px 0}.plan-update button{display:inline-block;width:auto}
+
+dialog{max-height:90dvh;overflow:auto}.plan-update{position:sticky;top:72px;z-index:2;box-shadow:0 4px 16px rgb(0 0 0/.12)}
