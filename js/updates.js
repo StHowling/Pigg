@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.1.6';
+export const APP_VERSION = '0.1.7';
 export async function setupUpdates({beforeReload, onError}) {
   let panel = document.querySelector('#updates');
   if (!panel) {
@@ -11,7 +11,7 @@ export async function setupUpdates({beforeReload, onError}) {
   const button = document.querySelector('#check-update');
   let ready = false, applying = false, checking = false;
   let hadController = !!navigator.serviceWorker.controller;
-  const announce = () => { ready = true; message.textContent = '新版本已就绪'; button.textContent = '使用新版本'; };
+  const announce = () => { ready = true; message.textContent = '新版本已就绪'; button.textContent = '使用新版本'; button.classList.add('primary'); };
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (hadController) announce();
     hadController = true;
