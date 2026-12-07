@@ -17,6 +17,7 @@ export function seedData() {
     rest_auto_start: true,
     rest_default_seconds: 90,
     rest_sound_enabled: true,
+    rest_keep_awake: true,
     rest_timer: null
   }];
   return data;
@@ -99,6 +100,22 @@ export function makeInstance(ex, count = 1, unit = 'lb') {
       rep_count_mode: ex.laterality === 'unilateral' ? 'per_side' : 'total'
     }))
   };
+}
+// Cardio and mobility durations are typed as mm:ss but stored as duration_seconds.
+// Accepts "25:30", "1:05:00", a full-width colon, or bare minutes ("30", "12.5").
+// Returns seconds, null for an empty field, or NaN when the text is not a duration.
+export function parseClock(text) {
+  const value = String(text ?? '').trim().replace(/：/g, ':');
+  if (value === '') return null;
+  if (/^\d+(\.\d+)?$/.test(value)) return Math.round(Number(value) * 60);
+  const match = value.match(/^(?:(\d+):)?(\d+):(\d{1,2})$/);
+  if (!match || Number(match[3]) > 59 || match[1] !== undefined && Number(match[2]) > 59) return NaN;
+  return Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+}
+export function formatClock(seconds) {
+  if (seconds == null || !Number.isFinite(seconds)) return '';
+  const total = Math.round(seconds);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 export function completionErrors(instance, set) {
   const type = instance.snapshot.tracking_type;

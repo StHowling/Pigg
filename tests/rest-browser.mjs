@@ -108,6 +108,7 @@ try {
   await waitState('idle');
   await page.locator('#rest-auto-start').uncheck();
   await page.waitForFunction(() => document.querySelector('#status').textContent === '已保存');
+  await page.getByText('自动休息已关闭，完成组后不会自动计时。', {exact: true}).waitFor();
   await page.getByRole('button', {
     name: '添加动作',
     exact: true
@@ -139,10 +140,10 @@ try {
     name: '确认完成',
     exact: true
   }).click();
-  await page.getByText('✓ 已完成', {
-    exact: false
-  }).waitFor();
-  assert.equal(await timer(), null);
+  await waitState('暂停');
+  const warmupTimer = await timer();
+  assert.equal(warmupTimer.duration_seconds, 90);
+  assert.equal(warmupTimer.set_id, (await snapshot()).workouts.find(w => w.status === 'active').exercises[0].sets[0].id);
   await page.getByRole('button', {
     name: '取消完成',
     exact: true
@@ -150,6 +151,8 @@ try {
   await page.getByText('热身 · 未完成', {
     exact: true
   }).waitFor();
+  await waitState('idle');
+  assert.equal(await timer(), null);
   await page.locator('fieldset details > summary').click();
   await page.locator('[data-field="set_type"]').selectOption('working');
   await page.getByRole('button', {
@@ -172,12 +175,34 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.set-row.is-done').length === 2);
   const secondTimer = await timer();
   assert.notEqual(secondTimer.id, firstTimer.id);
+  const secondSet = async () => (await snapshot()).workouts.find(w => w.status === 'active').exercises[0].sets[1];
+  await page.locator('[data-field="reps"]').nth(1).fill('');
+  await page.waitForTimeout(100);
+  assert.equal((await secondSet()).completed, true);
+  assert.equal((await secondSet()).reps, 10);
+  assert.equal((await timer()).id, secondTimer.id);
+  await page.locator('[data-field="reps"]').nth(1).fill('12');
+  await page.waitForFunction(() => document.querySelector('#status').textContent === '已保存');
+  assert.equal((await secondSet()).reps, 12);
+  assert.equal((await secondSet()).completed, true);
+  assert.equal((await timer()).id, secondTimer.id);
+  // Undoing an accidental completion returns to the rest that was still counting.
+  await page.getByRole('button', {name: '取消完成', exact: true}).nth(1).click();
+  await page.waitForFunction(() => document.querySelectorAll('.set-row.is-done').length === 1);
+  await waitState('暂停');
+  assert.equal((await timer()).id, firstTimer.id);
+  await page.getByRole('button', {name: '确认完成', exact: true}).click();
+  await page.waitForFunction(() => document.querySelectorAll('.set-row.is-done').length === 2);
+  const thirdTimer = await timer();
+  assert.notEqual(thirdTimer.id, firstTimer.id);
+  // Undoing a different set leaves the current rest alone.
   await page.getByRole('button', {
     name: '取消完成',
     exact: true
   }).first().click();
   await page.waitForFunction(() => document.querySelectorAll('.set-row.is-done').length === 1);
-  assert.equal((await timer()).id, secondTimer.id);
+  assert.equal((await timer()).id, thirdTimer.id);
+  // Its earlier rest belonged to the set just undone, so this undo ends the rest.
   await page.getByRole('button', {
     name: '取消完成',
     exact: true
@@ -191,6 +216,7 @@ try {
   await page.getByText('休息结束，可以开始下一组。', {
     exact: true
   }).waitFor();
+  assert.equal(await page.locator('#rest-panel').evaluate(panel => panel.classList.contains('is-finished')), true);
   const notified = (await timer()).notified_at;
   await page.clock.fastForward(60000);
   assert.equal((await timer()).notified_at, notified);
@@ -341,7 +367,7 @@ try {
   }).waitFor();
   assert.equal(await timer(), null);
   assert.deepEqual(errors, []);
-  console.log('PASS: manual/auto rest, plan priority/default/zero, warmup rules, pause/resume, adjust, expiry once, source undo/reset, refresh and backup recovery, cross-page panel, finish/discard cleanup');
+  console.log('PASS: manual/auto rest, plan priority/default/zero, warm-up rest, confirmed-value edits, undo restores earlier rest, pause/resume, adjust, expiry once, source undo/reset, refresh and backup recovery, cross-page panel, finish/discard cleanup');
   await context.close();
 } finally {
   await browser.close();

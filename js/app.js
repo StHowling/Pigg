@@ -3,7 +3,7 @@ import {activityType, workoutCounts, pendingConfirmations, completionSequence, r
 import {timerAfterSetChange,restTimerIsLinked,validRestSeconds,DEFAULT_REST_SECONDS} from './rest-timer.js';
 import {chooseAction} from './dialogs.js';
 import {chooseExercise, matchesExercise, filterOptions, equipmentLabel, muscleLabel} from './exercises.js';
-import {hasPlanChanges, shouldAskPlanUpdate, workoutStructure, originalStructure, planVersionFromWorkout} from './workout-plan.js';
+import {hasPlanChanges, workoutStructure, originalStructure, planVersionFromWorkout} from './workout-plan.js';
 import {alternativesFor,canSubstitute,makeSubstitute,substitutionPlanSlot,permanentSubstitutionVersion,planProjection} from './substitutions.js';
 import {setupUpdates} from './updates.js';
 import {catalog, exerciseLabel} from './catalog.js';
@@ -11,7 +11,7 @@ import { openDatabase, readAll, commitChanges } from './db.js';
 import { validatePackage, mergeData } from './validation.js';
 import { validateSchema } from './schema.js';
 import { businessErrors } from './business.js';
-import { seedData, id, startWorkout, makeInstance, makeSet, completionErrors } from './workout.js';
+import { seedData, id, startWorkout, makeInstance, makeSet, completionErrors, parseClock, formatClock } from './workout.js';
 const $ = s => document.querySelector(s),
   view = $('#view'),
   status = $('#status');
@@ -29,7 +29,11 @@ let db,
   restUi,
   queue = Promise.resolve(),
   draft = '',
-  historyId = null;
+  historyId = null,
+  // Finished workouts are edited on an in-memory copy; nothing is written until「保存修改」.
+  historyDraft = null,
+  historyBase = null;
+const NUMERIC_FIELDS = ['weight', 'reps', 'duration_seconds', 'distance_meters'];
 const button = (label, action, attrs = '') => `<button data-action="${action}" ${attrs}>${label}</button>`;
 // Display-only local time; stored values and edit fields keep the original ISO 8601 string.
 const when = v => {
@@ -65,10 +69,43 @@ async function save() {
 }
 const currentVersion = planId => data.plan_versions.filter(v => v.plan_id === planId).sort((a, b) => Date.parse(a.created_at || '1970-01-01T00:00:00Z') - Date.parse(b.created_at || '1970-01-01T00:00:00Z') || a.id.localeCompare(b.id)).at(-1);
 const active = () => data.workouts.find(w => w.status === 'active');
+// The live workout saves on every change. A finished workout opened from history is edited
+// as a draft so corrections can be reviewed, saved together, or rolled back.
+function currentWorkout() {
+  if (!historyId) return active();
+  if (historyDraft?.id === historyId) return historyDraft;
+  const saved = data.workouts.find(w => w.id === historyId);
+  if (!saved || saved.status !== 'finished') return saved;
+  historyDraft = structuredClone(saved);
+  historyBase = JSON.stringify(saved);
+  return historyDraft;
+}
+const draftDirty = () => !!historyDraft && JSON.stringify(historyDraft) !== historyBase;
+const draftText = () => !historyBase ? '补录训练尚未保存' : '有未保存的修改，保存后才会写入历史';
+function dropDraft() {
+  historyDraft = null;
+  historyBase = null;
+}
+async function persistWorkout(w) {
+  if (w && w === historyDraft) {
+    updateDraftBar();
+    return;
+  }
+  await save();
+}
+function draftBar() {
+  return `<div id="draft-bar" class="draft-bar" role="region" aria-label="历史记录修改" ${draftDirty() ? '' : 'hidden'}><p id="draft-state">${draftText()}</p>${button(historyBase ? '放弃修改' : '放弃补录', 'discard-history')}${button('保存修改', 'save-history')}</div>`;
+}
+function updateDraftBar() {
+  const bar = $('#draft-bar');
+  if (!bar) return;
+  bar.hidden = !draftDirty();
+  $('#draft-state').textContent = draftText();
+}
 function render() {
   const libraryState = $('#exercise-library') ? {open:$('#exercise-library').open,query:$('#exercise-search')?.value||'',equipment:$('#exercise-equipment')?.value||'',muscle:$('#exercise-muscle')?.value||'',status:$('#exercise-status')?.value||'active'} : null;
   const [page = 'home', recordId] = location.hash.slice(1).split('/');
-  if (page === 'workout' && recordId) historyId = recordId;
+  historyId = page === 'workout' && recordId ? recordId : null;
   $('#error').textContent = '';
   const tab = page === 'workout' ? (recordId ? 'history' : 'home') : ['', 'home', 'plans', 'history'].includes(page) ? page || 'home' : 'data';
   for (const link of document.querySelectorAll('nav a')) {
@@ -83,12 +120,13 @@ function render() {
       return `<article><h2>${esc(v?.name || p.id)}</h2><p>${v?.exercises.length || 0} 个动作 · ${p.archived ? '已归档' : '使用中'}</p>${button('导出', 'export-plan', `data-id="${esc(p.id)}"`)}${button('编辑', 'edit-plan', `data-id="${esc(v?.id)}"`)}${button('复制', 'copy-plan', `data-id="${esc(v?.id)}"`)}${button('归档/恢复', 'archive', `data-id="${esc(p.id)}"`)}</article>`;
     }).join('')}<label>上传计划 JSON 文件<input id="plan-file" type="file" accept=".json,application/json"></label><p>支持单个计划对象或导出的完整计划数据包。选择文件后校验并保存。</p><label>计划版本 JSON<textarea id="plan-json" rows="12">${esc(draft)}</textarea></label>${button('校验并保存计划', 'save-plan')}<p>全新计划填写 name、exercises，每个动作包含 exercise_id 和 target_sets。</p>`;
   } else if (page === 'workout') {
-    const w = historyId ? data.workouts.find(w => w.id === historyId) : active();
+    const w = currentWorkout();
     if (!w) {
       location.hash = 'home';
       return;
     }
-    view.innerHTML = `<h1>${esc(w.name)}</h1>${planUpdateNotice(w)}${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>${esc(workoutSummary(w))}${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>${button('保存训练时间', 'save-times')}` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${completionTimeline(w)}${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${e.snapshot.laterality === 'unilateral' ? (e.sets.some(s => s.rep_count_mode === 'unknown') ? '单侧动作 · 历史计数口径未知' : '每侧记录') : e.snapshot.laterality === 'unknown' ? '原始侧别未知' : '双侧'} · ${esc(e.snapshot.tracking_type)} · ${esc(activityTypeLabel(e.snapshot))}</p>${e.substitution?`<p class="notice">器械替代 · ${e.substitution.scope==='session'?'仅本次训练':'已单独更新计划'} · 原动作 ${esc(exerciseLabel(e.substitution.plan_snapshot))}</p>`:''}${w.status==='active'&&canSubstitute(e)&&alternativesFor(e.snapshot,data.exercises).length?button('器械占用 · 推荐替代','suggest-ex',`data-e="${ei}"`):''}${e.target ? `<p>${e.target.exercise_id && e.target.exercise_id!==e.exercise_id?'原计划目标':'目标'}：${e.target.target_sets} 组 · RIR ${esc(e.target.target_rir ?? '未知')} · ${esc(JSON.stringify(e.target.target_rep_range ?? ''))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('下移', 'move-ex-down', `data-e="${ei}"`)}${button('在此后添加动作', 'insert-ex', `data-e="${ei}"`)}${button('替换动作', 'replace-ex', `data-e="${ei}"`)}${w.status==='finished'?button('修正动作归属（保留组）','correct-ex',`data-e="${ei}"`):''}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish')+button('放弃本次录入','discard')+(hasPlanChanges(data,w)?button('按本次编排更新计划','sync-plan'):'') : button('返回历史', 'history')} `;
+    const editingHistory = w === historyDraft;
+    view.innerHTML = `<h1>${esc(w.name)}</h1>${editingHistory ? '<p>修改历史记录后点击「保存修改」才会写入，保存前可随时放弃。</p>' : ''}${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>${esc(workoutSummary(w))}${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${editingHistory && historyBase ? `<div class="export-row">${button('复制本次精简分析 JSON', 'copy-workout-analysis')}${button('导出本次分析数据', 'export-workout-analysis')}</div>` : ''}${completionTimeline(w)}${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${esc(trackingLabel(e.snapshot))} · ${esc(activityTypeLabel(e.snapshot))}</p>${countRule(e) ? `<p class="count-rule">${esc(countRule(e))}</p>` : ''}${e.substitution?`<p class="notice">器械替代 · ${e.substitution.scope==='session'?'仅本次训练':'已单独更新计划'} · 原动作 ${esc(exerciseLabel(e.substitution.plan_snapshot))}</p>`:''}${w.status==='active'&&canSubstitute(e)&&alternativesFor(e.snapshot,data.exercises).length?button('器械占用 · 推荐替代','suggest-ex',`data-e="${ei}"`):''}${e.target ? `<p>${e.target.exercise_id && e.target.exercise_id!==e.exercise_id?'原计划目标':'目标'}：${esc(targetText(e))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('下移', 'move-ex-down', `data-e="${ei}"`)}${button('在此后添加动作', 'insert-ex', `data-e="${ei}"`)}${button('替换动作', 'replace-ex', `data-e="${ei}"`)}${w.status==='finished'?button('修正动作归属（保留组）','correct-ex',`data-e="${ei}"`):''}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish')+button('放弃本次录入','discard')+(hasPlanChanges(data,w)?button('按本次编排更新计划','sync-plan'):'') : button('返回历史', 'history')}${editingHistory ? draftBar() : ''}`;
   } else if (page === 'history') {
     view.innerHTML = `<h1>训练历史</h1>${button('补录训练', 'backfill')}<div class="range"><label>开始日期<input id="from" type="date"></label><label>结束日期<input id="to" type="date"></label></div><label>计划<select id="filter-plan"><option value="">全部</option>${data.plans.map(p => `<option value="${esc(p.id)}">${esc(data.plan_versions.find(v => v.plan_id === p.id)?.name || p.id)}</option>`).join('')}</select></label><label>动作<select id="filter-ex"><option value="">全部</option>${data.exercises.map(e => `<option value="${esc(e.id)}">${esc(exerciseLabel(e))}</option>`).join('')}</select></label>${button('筛选', 'filter')}<div id="history-list">${historyList(data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)))}</div>`;
   } else {
@@ -99,6 +137,58 @@ function render() {
 }
 function field(label, key, value) {
   return `<label>${label}<input type="number" min="0" inputmode="decimal" data-field="${key}" value="${esc(value)}"></label>`;
+}
+// Cardio and mobility time is entered as mm:ss; the colon needs the full keyboard on iOS.
+function clockField(label, key, value) {
+  return `<label>${label}<input type="text" autocomplete="off" spellcheck="false" placeholder="25:30" data-field="${key}" data-format="mmss" value="${esc(formatClock(value))}"></label>`;
+}
+const usesClock = snapshot => activityType(snapshot) !== 'strength';
+// Dumbbells and kettlebells are always recorded as the weight of one implement, never the pair's total.
+const isFreeWeight = snapshot => ['dumbbell', 'kettlebell'].includes(snapshot.equipment);
+const weightLabel = (snapshot, unit) => `${isFreeWeight(snapshot) ? '单只重量' : '重量'} ${unit}`;
+const weightText = (snapshot, weight, unit) => `${isFreeWeight(snapshot) ? '单只 ' : ''}${weight ?? '—'} ${unit}`;
+const durationText = (snapshot, seconds) => seconds == null ? '—' : usesClock(snapshot) ? formatClock(seconds) : `${seconds} 秒`;
+// Counting rules, stated where values are entered:
+// bilateral = both sides move together, so one full movement counts once (rep_count_mode total);
+// unilateral = values describe one side (per_side); equal sides are recorded once, never doubled;
+// unknown = an imported raw value whose basis is not known.
+function trackingLabel(snapshot) {
+  return ({weight_reps:'重量 × 次数',bodyweight_reps:'自重 × 次数',duration:'时长',distance_duration:'距离 × 时长'})[snapshot.tracking_type] || snapshot.tracking_type;
+}
+function countRule(e) {
+  if (usesClock(e.snapshot)) return '';
+  const timed = ['duration', 'distance_duration'].includes(e.snapshot.tracking_type), what = timed ? '时长' : '次数';
+  if (e.snapshot.laterality === 'unknown') return '原始侧别未知：数值按导入时的原始记录';
+  if (e.snapshot.laterality === 'unilateral') {
+    if (e.sets.some(s => s.rep_count_mode === 'unknown')) return `单侧动作：${what}按每侧记；部分历史组为原始数值，口径未知`;
+    return `单侧动作：${what}按每侧记，左右同值只记一次，不相加`;
+  }
+  return timed ? '双侧同时：记整组时长' : '双侧同时发力：两侧一起完成一次动作计 1 次';
+}
+function sideLabel(set, what) {
+  if (set.rep_count_mode === 'unknown') return what + '（原始）';
+  if (set.rep_count_mode !== 'per_side') return what;
+  return (set.side === 'left' ? '左侧' : set.side === 'right' ? '右侧' : '每侧') + what;
+}
+function targetText(e) {
+  const t = e.target, per = e.snapshot.laterality === 'unilateral' ? '/侧' : '', parts = [`${t.target_sets} 组`];
+  if (t.target_weight != null) parts.push(weightText(e.snapshot, t.target_weight, t.weight_unit));
+  if (t.target_reps != null) parts.push(`${t.target_reps} 次${per}`);
+  else if (Array.isArray(t.target_rep_range)) parts.push(`${t.target_rep_range[0]}–${t.target_rep_range[1]} 次${per}`);
+  if (t.target_duration != null) parts.push(durationText(e.snapshot, t.target_duration) + per);
+  if (t.target_rir != null) parts.push(`RIR ${t.target_rir}`);
+  if (t.rest_seconds != null) parts.push(`休息 ${t.rest_seconds} 秒`);
+  return parts.join(' · ');
+}
+function lastText(e, last) {
+  const type = e.snapshot.tracking_type,
+    per = last.rep_count_mode === 'unknown' ? '（原始）' : last.rep_count_mode !== 'per_side' ? '' : last.side === 'left' ? '（左侧）' : last.side === 'right' ? '（右侧）' : '/侧',
+    parts = [];
+  if (type === 'weight_reps' || e.snapshot.record_weight) parts.push(weightText(e.snapshot, last.weight, last.weight_unit));
+  if (type === 'weight_reps' || type === 'bodyweight_reps') parts.push(`${last.reps ?? '—'} 次${per}`);
+  if (type === 'duration' || type === 'distance_duration') parts.push(durationText(e.snapshot, last.duration_seconds) + per);
+  if (type === 'distance_duration') parts.push(`${last.distance_meters ?? '—'} 米`);
+  return parts.join(' × ') + (activityType(e.snapshot) === 'strength' ? ` · RIR ${last.rir ?? '未知'}` : '');
 }
 function activityTypeLabel(snapshot) {
   return ({strength:'力量',cardio:'有氧',mobility:'活动度',other:'其他'})[activityType(snapshot)] || '其他';
@@ -119,7 +209,8 @@ function completionTimeline(w) {
   return `<details class="completion-timeline"><summary>完成确认时间线（${known.length} 组有时间）</summary><p>以下按完成确认时间排序，不代表动作开始时间；下方动作列表仍是可编辑编排。相同时间无法判断先后。</p>${known.map(item=>{const e=w.exercises.find(x=>x.id===item.exercise_instance_id);return `<p>${esc(when(item.completed_at))} · ${esc(exerciseLabel(e.snapshot))} · 第 ${item.set_number} 组${item.set_type==='warmup'?'（热身）':''}</p>`;}).join('')}${unknown.length?`<p>${unknown.length} 个已完成组缺少时间戳，未推测顺序。</p>`:''}</details>`;
 }
 function historyList(list) {
-  return list.map(w => `<article><h3>${esc(w.name)}</h3><p>${esc(when(w.started_at))} · ${esc(workoutSummary(w))}</p>${button('查看/修正', 'open-history', `data-id="${esc(w.id)}"`)}${button('删除', 'delete-workout', `data-id="${esc(w.id)}"`)}</article>`).join('') || '<p>暂无训练记录</p>';
+  // The title link stretches over the card, so tapping anywhere outside the buttons opens it.
+  return list.map(w => `<article class="history-item"><h3><a href="#workout/${esc(w.id)}">${esc(w.name)}</a></h3><p>${esc(when(w.started_at))} · ${esc(workoutSummary(w))}</p>${button('查看/修正', 'open-history', `data-id="${esc(w.id)}"`)}${button('删除', 'delete-workout', `data-id="${esc(w.id)}"`)}</article>`).join('') || '<p>暂无训练记录</p>';
 }
 function packageData(type, selected = data) {
   const ordered = structuredClone(selected);
@@ -131,13 +222,28 @@ function packageData(type, selected = data) {
     data: ordered
   };
 }
-function download(value) {
+// Analysis package for finished workouts matching `include`, with the plans and exercises they reference.
+function analysisPackage(include, compact = false) {
+  const selected = structuredClone(data);
+  selected.workouts = selected.workouts.filter(w => w.status === 'finished' && include(w));
+  selected.settings = [];
+  const versionIds = new Set(selected.workouts.flatMap(w => [w.plan_version_id,w.plan_sync_version_id]).filter(Boolean));
+  selected.plan_versions = selected.plan_versions.filter(v => versionIds.has(v.id));
+  const planIds = new Set(selected.plan_versions.map(v => v.plan_id));
+  selected.plans = selected.plans.filter(p => planIds.has(p.id));
+  const exerciseIds = new Set([...selected.workouts.flatMap(w => w.exercises.flatMap(e => [e.exercise_id,e.substitution?.plan_exercise_id,...(e.substitution?.events||[]).flatMap(x=>[x.from_exercise_id,x.to_exercise_id])].filter(Boolean))), ...selected.plan_versions.flatMap(v => v.exercises.map(e => e.exercise_id))]);
+  selected.exercises = selected.exercises.filter(e => exerciseIds.has(e.id));
+  const output = packageData('analysis', compact ? compactAnalysisData(selected) : selected);
+  output.analysis_metadata = analysisMetadata(output.data.workouts, compact);
+  return output;
+}
+function download(value, name) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {
     type: 'application/json;charset=utf-8'
   }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `lifelog-${value.type}${value.analysis_metadata?.compact?'-compact':''}-${Date.now()}.json`;
+  a.download = name || `lifelog-${value.type}${value.analysis_metadata?.compact?'-compact':''}-${Date.now()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -159,32 +265,66 @@ view.addEventListener('input', async event => {
       draft = target.value;
       return;
     }
-    const w = historyId ? data.workouts.find(w => w.id === historyId) : active();
+    const w = currentWorkout();
     if (target.id === 'notes') {
       w.notes = target.value;
-      await save();
+      await persistWorkout(w);
+    }
+    if ((target.id === 'started-at' || target.id === 'ended-at') && w === historyDraft) {
+      w[target.id === 'started-at' ? 'started_at' : 'ended_at'] = target.value.trim();
+      await persistWorkout(w);
+      return;
     }
     const fs = target.closest('fieldset');
     if (fs && target.dataset.field) {
-      const set = w.exercises[+fs.dataset.e].sets[+fs.dataset.s];
-      const key = target.dataset.field;
-      if (['weight', 'reps', 'duration_seconds', 'distance_meters'].includes(key) && target.value !== '' && (!Number.isFinite(Number(target.value)) || Number(target.value) < 0 || key === 'reps' && !Number.isInteger(Number(target.value)))) throw new Error('请输入非负数字，次数必须为整数');
-      set[key] = ['weight', 'reps', 'duration_seconds', 'distance_meters'].includes(key) ? target.value === '' ? null : Number(target.value) : target.value || null;
-      if (set.completed && completionErrors(w.exercises[+fs.dataset.e], set).length) {
-        set.completed = false;
-        set.completed_at = null;
+      const ex = w.exercises[+fs.dataset.e],
+        set = ex.sets[+fs.dataset.s],
+        key = target.dataset.field,
+        numeric = NUMERIC_FIELDS.includes(key),
+        clock = target.dataset.format === 'mmss';
+      if (clock && Number.isNaN(parseClock(target.value))) {
+        target.setAttribute('aria-invalid', 'true');
+        return;
       }
-      await save();
+      if (numeric && !clock && target.value !== '' && (!Number.isFinite(Number(target.value)) || Number(target.value) < 0 || key === 'reps' && !Number.isInteger(Number(target.value)))) {
+        target.setAttribute('aria-invalid', 'true');
+        throw new Error('请输入非负数字，次数必须为整数');
+      }
+      const value = clock ? parseClock(target.value) : numeric ? target.value === '' ? null : Number(target.value) : target.value || null;
+      // A confirmed set keeps its last valid values while being retyped. Never un-confirm it
+      // silently (that also dropped its rest timer); the change handler restores on blur.
+      if (set.completed && completionErrors(ex, {...set, [key]: value}).length) {
+        target.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      target.removeAttribute('aria-invalid');
+      set[key] = value;
+      await persistWorkout(w);
     }
   } catch (e) {
     error(e);
   }
 });
 view.addEventListener('change', async event => {
-  if(['rest-auto-setting','rest-sound-setting','rest-default-seconds'].includes(event.target.id)){
+  const row = event.target.closest?.('fieldset.set-row');
+  const clock = event.target.dataset?.format === 'mmss';
+  if (row && event.target.getAttribute('aria-invalid') === 'true') {
+    const set = currentWorkout()?.exercises[+row.dataset.e]?.sets[+row.dataset.s],
+      stored = set?.[event.target.dataset.field];
+    if (set) event.target.value = clock ? formatClock(stored) : stored ?? '';
+    event.target.removeAttribute('aria-invalid');
+    error(set?.completed ? '已完成的组需要有效数值，已恢复原值；如需清空，请先撤销完成' : clock ? '时长请按 分:秒 填写，例如 25:30；已恢复原值' : '输入无效，已恢复原值');
+    return;
+  }
+  if (row && clock) {
+    const set = currentWorkout()?.exercises[+row.dataset.e]?.sets[+row.dataset.s];
+    if (set) event.target.value = formatClock(set.duration_seconds);
+    return;
+  }
+  if(['rest-auto-setting','rest-sound-setting','rest-awake-setting','rest-default-seconds'].includes(event.target.id)){
     try{const target=event.target,settings=data.settings[0];
       if(target.id==='rest-default-seconds'){const value=Number(target.value);if(!validRestSeconds(value))throw new Error('默认休息须大于 0 且不超过 86400 秒');settings.rest_default_seconds=value;}
-      else settings[target.id==='rest-auto-setting'?'rest_auto_start':'rest_sound_enabled']=target.checked;
+      else settings[{'rest-auto-setting':'rest_auto_start','rest-sound-setting':'rest_sound_enabled','rest-awake-setting':'rest_keep_awake'}[target.id]]=target.checked;
       await save();restUi?.render();
     }catch(e){error(e);}return;
   }
@@ -205,7 +345,7 @@ view.addEventListener('click', async event => {
   if (!b) return;
   try {
     const action = b.dataset.action,
-      w = historyId ? data.workouts.find(w => w.id === historyId) : active(),
+      w = currentWorkout(),
       fs = b.closest('fieldset'),
       ei = +(fs?.dataset.e ?? b.dataset.e),
       si = +fs?.dataset.s,
@@ -222,23 +362,38 @@ view.addEventListener('click', async event => {
       await save();
       location.hash = 'workout';
     } else if (action === 'backfill') {
+      // A backfill is a draft until saved; leaving without saving adds nothing to history.
       const record = startWorkout(data);
       record.name = '补录训练';
       record.status = 'finished';
       record.ended_at = record.started_at;
-      data.workouts.push(record);
-      historyId = record.id;
-      await save();
+      historyDraft = record;
+      historyBase = null;
       location.hash = 'workout/' + record.id;
-    } else if (action === 'save-times') {
-      const start = $('#started-at').value,
-        end = $('#ended-at').value;
-      const date = v => /(Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
-      if (!date(start) || !date(end) || Date.parse(end) < Date.parse(start)) throw new Error('请输入有效的带时区起止时间，结束不得早于开始');
-      w.started_at = start;
-      w.ended_at = end;
-      await save();
+    } else if (action === 'save-history') {
+      await saveHistoryDraft();
+    } else if (action === 'discard-history') {
+      if (!historyBase) {
+        if (!confirm('放弃这次补录？')) return;
+        dropDraft();
+        location.hash = 'history';
+        return;
+      }
+      if (draftDirty() && !confirm('放弃对这次训练的全部未保存修改？')) return;
+      dropDraft();
       render();
+    } else if (action === 'copy-workout-analysis' || action === 'export-workout-analysis') {
+      if (draftDirty()) throw new Error('请先保存或放弃修改，再导出本次训练');
+      const output = analysisPackage(x => x.id === w.id, action === 'copy-workout-analysis');
+      const name = `lifelog-analysis${output.analysis_metadata.compact ? '-compact' : ''}-${w.started_at.slice(0, 10)}-${Date.now()}.json`;
+      if (action === 'export-workout-analysis') download(output, name);
+      else try {
+        await navigator.clipboard.writeText(JSON.stringify(output, null, 2));
+        status.textContent = '已复制本次分析数据';
+      } catch {
+        download(output, name);
+        error('无法写入剪贴板，已改为下载文件');
+      }
     } else if (action === 'resume') {
       historyId = null;
       location.hash = 'workout';
@@ -250,7 +405,7 @@ view.addEventListener('click', async event => {
       location.hash = 'workout/' + historyId;
     } else if (action === 'rir') {
       set.rir = b.dataset.rir === '' ? null : b.dataset.rir === '5+' ? '5+' : Number(b.dataset.rir);
-      await save();
+      await persistWorkout(w);
       render();
     } else if (action === 'test-rest-sound') {
       await restUi?.testSound();
@@ -263,7 +418,7 @@ view.addEventListener('click', async event => {
       set.completed = !set.completed;
       set.completed_at = set.completed ? new Date().toISOString() : null;
       data.settings[0].rest_timer=timerAfterSetChange(data.settings[0],w,ex,set);
-      await save();
+      await persistWorkout(w);
       render();
     } else if (action === 'add-set') {
       ex.sets.push({
@@ -271,7 +426,7 @@ view.addEventListener('click', async event => {
         weight_unit: data.profile[0]?.weight_unit || 'lb',
         rep_count_mode: ex.snapshot.laterality === 'unilateral' ? 'per_side' : 'total'
       });
-      await save();
+      await persistWorkout(w);
       render();
     } else if (action === 'copy-set') {
       const next = ex.sets[si + 1] || makeSet(si + 1);
@@ -282,30 +437,30 @@ view.addEventListener('click', async event => {
       next.rep_count_mode = set.rep_count_mode;
       next.side = set.side;
       if (!ex.sets[si + 1]) ex.sets.push(next);
-      await save();
+      await persistWorkout(w);
       render();
     } else if (action === 'delete-set') {
       ex.sets.splice(si, 1);
       ex.sets.forEach((s, i) => s.set_index = i);
-      await save();
+      await persistWorkout(w);
       render();
     } else if (action === 'delete-ex') {
       if (confirm('删除当前训练中的动作及其组？')) {
         w.exercises.splice(ei, 1);
-        await save();
+        await persistWorkout(w);
         render();
       }
     } else if (action === 'move-ex') {
       if (ei > 0) [w.exercises[ei - 1], w.exercises[ei]] = [w.exercises[ei], w.exercises[ei - 1]];
-      await save();
+      await persistWorkout(w);
       render();
     } else if (action === 'skip') {
       ex.skipped = !ex.skipped;
-      await save();
+      await persistWorkout(w);
       render();
     } else if (action === 'move-ex-down') {
       if(ei<w.exercises.length-1)[w.exercises[ei],w.exercises[ei+1]]=[w.exercises[ei+1],w.exercises[ei]];
-      await save();render();
+      await persistWorkout(w);render();
     } else if (action === 'suggest-ex') {
       if(w.status!=='active'||!canSubstitute(ex))throw new Error('仅支持尚未完成组、未分侧记录的动作；已完成组请保留，再添加替代动作');
       const candidates=alternativesFor(ex.snapshot,data.exercises);
@@ -331,7 +486,7 @@ view.addEventListener('click', async event => {
         w.plan_sync_version_id=version.id;
         w.plan_sync_structure=originalStructure(version);
       }
-      await save();render();
+      await persistWorkout(w);render();
     } else if (action === 'correct-ex') {
       if(w.status!=='finished')throw new Error('只能在历史训练中修正动作归属');
       const choice=await chooseExercise(data.exercises,w.exercises,{position:ei,replace:true});
@@ -341,7 +496,7 @@ view.addEventListener('click', async event => {
       const corrected=reassignHistoricalExercise(ex,exercise);
       if(!confirm('将本次实际动作修正为 '+exerciseLabel(exercise)+'？重量、次数、RIR、时间戳、原计划及历史参考均保留。'))return;
       w.exercises[ei]=corrected;
-      await save();render();
+      await persistWorkout(w);render();
     } else if (['add-ex','insert-ex','replace-ex'].includes(action)) {
       const unfinished=w.exercises.findIndex(e=>!e.skipped&&e.sets.some(s=>!s.completed));
       const position=action==='insert-ex'?ei+1:unfinished>=0?unfinished+1:w.exercises.length;
@@ -352,13 +507,11 @@ view.addEventListener('click', async event => {
       if(action==='replace-ex'&&ex.sets.some(s=>s.completed||s.weight!==null||s.reps!==null||s.duration_seconds!==null||s.distance_meters!==null)&&!confirm('替换会清除当前动作已有的组录入，是否继续？'))return;
       const instance=makeInstance(exercise,action==='replace-ex'?Math.max(1,ex.sets.filter(s=>s.set_type==='working').length):1,data.profile[0]?.weight_unit||'lb');
       if(action==='replace-ex')w.exercises.splice(ei,1,instance);else w.exercises.splice(choice.position,0,instance);
-      await save();render();
-    } else if (action === 'dismiss-plan-update') {
-      w.plan_update_dismissed_structure=workoutStructure(w);await save();render();
+      await persistWorkout(w);render();
     } else if (action === 'sync-plan') {
       const version=await reviewPlanUpdate(w);if(!version)return;
       data.plan_versions.push(version);w.plan_sync_structure=workoutStructure(w);w.plan_sync_version_id=version.id;
-      await save();render();
+      await persistWorkout(w);render();
     } else if (action === 'finish') {
       const pending=pendingConfirmations(w);
       const choices=pending.length?[{value:null,label:'继续训练'}]:[];
@@ -366,7 +519,7 @@ view.addEventListener('click', async event => {
       if(hasPlanChanges(data,w))choices.push({value:'save-plan',label:'保存训练并更新计划'});
       choices.push({value:'discard',label:'放弃本次录入',danger:true});
       if(!pending.length)choices.push({value:null,label:'继续训练'});
-      const choice=await chooseAction({id:'finish-options',title:'结束训练',message:`${workoutSummary(w)}。未完成组保留草稿，但不计入实际结果。${pending.length?'\n\n发现 '+pending.length+' 个疑似漏确认组（也可能只是预填值），请检查：\n'+pending.map(s=>s.name+' · 第 '+s.set_number+' 组'+(s.set_type==='warmup'?'（热身）':'')+(s.has_rir?' · RIR '+s.rir:'')).join('\n')+'\n可返回逐组确认，或明确保存未完成草稿。':''}${shouldAskPlanUpdate(data,w)?'\n动作编排已变更，是否同时更新计划？':''}`,choices});
+      const choice=await chooseAction({id:'finish-options',title:'结束训练',message:`${workoutSummary(w)}。未完成组保留草稿，但不计入实际结果。${pending.length?'\n\n发现 '+pending.length+' 个疑似漏确认组（也可能只是预填值），请检查：\n'+pending.map(s=>s.name+' · 第 '+s.set_number+' 组'+(s.set_type==='warmup'?'（热身）':'')+(s.has_rir?' · RIR '+s.rir:'')).join('\n')+'\n可返回逐组确认，或明确保存未完成草稿。':''}${hasPlanChanges(data,w)?'\n\n本次动作编排与计划不同。如需今后沿用，请选择「保存训练并更新计划」。':''}`,choices});
       if(!choice)return;
       if(choice==='discard'){await discardWorkout(w);return;}
       let version=null;
@@ -490,28 +643,22 @@ view.addEventListener('click', async event => {
       draft = '';
       render();
     } else if (['backup', 'analysis', 'copy-analysis', 'compact-analysis', 'copy-compact-analysis', 'plans-export'].includes(action)) {
-      let selected = structuredClone(data);
       const isAnalysis=['analysis','copy-analysis','compact-analysis','copy-compact-analysis'].includes(action);
       const compact=['compact-analysis','copy-compact-analysis'].includes(action);
+      let output;
       if (isAnalysis) {
         const from = $('#export-from').value,
           to = $('#export-to').value;
-        selected.workouts = selected.workouts.filter(w => w.status === 'finished' && (!from || w.started_at.slice(0, 10) >= from) && (!to || w.started_at.slice(0, 10) <= to));
-        selected.settings = [];
-        const versionIds = new Set(selected.workouts.flatMap(w => [w.plan_version_id,w.plan_sync_version_id]).filter(Boolean));
-        selected.plan_versions = selected.plan_versions.filter(v => versionIds.has(v.id));
-        const planIds = new Set(selected.plan_versions.map(v => v.plan_id));
-        selected.plans = selected.plans.filter(p => planIds.has(p.id));
-        const exerciseIds = new Set([...selected.workouts.flatMap(w => w.exercises.flatMap(e => [e.exercise_id,e.substitution?.plan_exercise_id,...(e.substitution?.events||[]).flatMap(x=>[x.from_exercise_id,x.to_exercise_id])].filter(Boolean))), ...selected.plan_versions.flatMap(v => v.exercises.map(e => e.exercise_id))]);
-        selected.exercises = selected.exercises.filter(e => exerciseIds.has(e.id));
+        output = analysisPackage(w => (!from || w.started_at.slice(0, 10) >= from) && (!to || w.started_at.slice(0, 10) <= to), compact);
+      } else {
+        const selected = structuredClone(data);
+        if (action === 'plans-export') {
+          selected.workouts = [];
+          selected.profile = [];
+          selected.settings = [];
+        }
+        output = packageData(action === 'backup' ? 'backup' : 'plan', selected);
       }
-      if (action === 'plans-export') {
-        selected.workouts = [];
-        selected.profile = [];
-        selected.settings = [];
-      }
-      const output = packageData(action === 'backup' ? 'backup' : isAnalysis ? 'analysis' : 'plan', compact ? compactAnalysisData(selected) : selected);
-      if(isAnalysis)output.analysis_metadata=analysisMetadata(output.data.workouts,compact);
       if (action === 'copy-analysis' || action === 'copy-compact-analysis') {
         draft = JSON.stringify(output, null, 2);
         $('#json').value = draft;
@@ -532,7 +679,20 @@ view.addEventListener('click', async event => {
     error(e);
   }
 });
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => {
+  const [page, recordId] = location.hash.slice(1).split('/');
+  if (historyDraft && !(page === 'workout' && recordId === historyDraft.id)) {
+    if (draftDirty() && !confirm(historyBase ? '这次训练有未保存的修改，离开将放弃这些修改。确认离开？' : '补录训练尚未保存，离开将放弃。确认离开？')) {
+      location.hash = 'workout/' + historyDraft.id;
+      return;
+    }
+    dropDraft();
+  }
+  render();
+});
+window.addEventListener('beforeunload', event => {
+  if (draftDirty()) event.preventDefault();
+});
 $('#error').addEventListener('click', event => {
   if (!getSelection()?.toString()) event.currentTarget.textContent = '';
 });
@@ -562,7 +722,14 @@ try {
   status.textContent = '已保存';
   restUi=mountRestTimer({getData:()=>data,persist:save,onError:error});
   render();
-  await setupUpdates({beforeReload:async()=>{await queue;if(active()&&!confirm('训练记录已保存。现在更新并恢复当前训练？'))throw new Error('已暂缓更新，可继续训练');},onError:error});
+  await setupUpdates({beforeReload:async()=>{
+    await queue;
+    if(draftDirty()){
+      if(!confirm('这次训练的历史修改尚未保存，更新将放弃这些修改。继续更新？'))throw new Error('已暂缓更新，请先保存或放弃历史修改');
+      dropDraft();render();
+    }
+    if(active()&&!confirm('训练记录已保存。现在更新并恢复当前训练？'))throw new Error('已暂缓更新，可继续训练');
+  },onError:error});
 } catch (e) {
   error(e);
 }
@@ -581,8 +748,8 @@ async function acquireLock() {
 }
 function setRow(e, s, ei, si) {
   const type = e.snapshot.tracking_type;
-  const inputs = ['weight_reps', 'bodyweight_reps'].includes(type) ? `${type === 'weight_reps' ? field('重量 ' + s.weight_unit, 'weight', s.weight) : ''}${field(s.rep_count_mode === 'unknown' ? '次数（原始）' : e.snapshot.laterality === 'unilateral' ? '次数/侧' : '次数', 'reps', s.reps)}` : `${e.snapshot.record_weight ? field('每侧重量 '+s.weight_unit,'weight',s.weight) : ''}${field('时长 s', 'duration_seconds', s.duration_seconds)}${type === 'distance_duration' ? field('距离 m', 'distance_meters', s.distance_meters) : ''}`;
-  return `<fieldset class="set-row${s.completed ? ' is-done' : ''}" data-e="${ei}" data-s="${si}"><legend>${s.set_type === 'warmup' ? '热身' : si + 1} · ${s.completed ? '✓ 已完成' : '未完成'}</legend>${s.last ? `<small>${e.exercise_corrections?.length?'原动作历史参考':'上次'} ${esc(s.last.weight ?? '—')} ${esc(s.last.weight_unit)} × ${esc(s.last.reps ?? '—')} · RIR ${esc(s.last.rir ?? '未知')}</small>` : ''}<div class="set-values">${inputs}${button(s.completed ? '撤销' : '完成', 'done', `aria-label="${s.completed ? '取消完成' : '确认完成'}"`)}</div>${activityType(e.snapshot)==='strength'?`<div class="rir" role="group" aria-label="RIR">${[0, 1, 2, 3, 4, '5+', null].map(r => button(r ?? '未知', 'rir', `data-rir="${r ?? ''}" aria-pressed="${s.rir === r}"`)).join('')}</div>`:''}<details><summary>更多设置</summary><label>组类型<select data-field="set_type"><option value="working" ${s.set_type === 'working' ? 'selected' : ''}>工作组</option><option value="warmup" ${s.set_type === 'warmup' ? 'selected' : ''}>热身组</option></select></label><label>重量单位<select data-field="weight_unit"><option ${s.weight_unit === 'lb' ? 'selected' : ''}>lb</option><option ${s.weight_unit === 'kg' ? 'selected' : ''}>kg</option></select></label><label>侧别<select data-field="side">${[['', '双侧/两侧同值'], ['left', '左侧'], ['right', '右侧']].map(([v, l]) => `<option value="${v}" ${s.side === v || !s.side && !v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label>组备注<input data-field="notes" value="${esc(s.notes)}"></label>${button('复制到下一组', 'copy-set')}${button('删除组', 'delete-set')}</details></fieldset>`;
+  const inputs = ['weight_reps', 'bodyweight_reps'].includes(type) ? `${type === 'weight_reps' ? field(weightLabel(e.snapshot, s.weight_unit), 'weight', s.weight) : ''}${field(sideLabel(s, '次数'), 'reps', s.reps)}` : `${e.snapshot.record_weight ? field(weightLabel(e.snapshot, s.weight_unit),'weight',s.weight) : ''}${usesClock(e.snapshot) ? clockField(sideLabel(s, '时长') + ' mm:ss', 'duration_seconds', s.duration_seconds) : field(sideLabel(s, '时长') + ' s', 'duration_seconds', s.duration_seconds)}${type === 'distance_duration' ? field('距离 m', 'distance_meters', s.distance_meters) : ''}`;
+  return `<fieldset class="set-row${s.completed ? ' is-done' : ''}" data-e="${ei}" data-s="${si}"><legend>${s.set_type === 'warmup' ? '热身' : si + 1} · ${s.completed ? '✓ 已完成' : '未完成'}</legend>${s.last ? `<small>${e.exercise_corrections?.length?'原动作历史参考':'上次'} ${esc(lastText(e, s.last))}</small>` : ''}<div class="set-values">${inputs}${button(s.completed ? '撤销' : '完成', 'done', `aria-label="${s.completed ? '取消完成' : '确认完成'}"`)}</div>${activityType(e.snapshot)==='strength'?`<div class="rir" role="group" aria-label="RIR">${[0, 1, 2, 3, 4, '5+', null].map(r => button(r ?? '未知', 'rir', `data-rir="${r ?? ''}" aria-pressed="${s.rir === r}"`)).join('')}</div>`:''}<details><summary>更多设置</summary><label>组类型<select data-field="set_type"><option value="working" ${s.set_type === 'working' ? 'selected' : ''}>工作组</option><option value="warmup" ${s.set_type === 'warmup' ? 'selected' : ''}>热身组</option></select></label><label>重量单位<select data-field="weight_unit"><option ${s.weight_unit === 'lb' ? 'selected' : ''}>lb</option><option ${s.weight_unit === 'kg' ? 'selected' : ''}>kg</option></select></label>${e.snapshot.laterality !== 'bilateral' || s.side ? `<label>记录侧<select data-field="side">${[['', e.snapshot.laterality === 'bilateral' ? '双侧同时' : '左右同值'], ['left', '仅左侧'], ['right', '仅右侧']].map(([v, l]) => `<option value="${v}" ${s.side === v || !s.side && !v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}<label>组备注<input data-field="notes" value="${esc(s.notes)}"></label>${button('复制到下一组', 'copy-set')}${button('删除组', 'delete-set')}</details></fieldset>`;
 }
 
 function choosePrefill() {
@@ -610,9 +777,24 @@ function filterLibrary(){
  }
  $('#exercise-count').textContent=`找到 ${count} 个动作`;
 }
-function planUpdateNotice(workout){
- if(workout.status!=='active'||!shouldAskPlanUpdate(data,workout))return '';
- return `<aside class="notice plan-update" aria-label="训练计划更新"><p>本次动作编排已变更，是否更新训练计划？</p>${button('更新计划','sync-plan')}${button('仅本次训练','dismiss-plan-update')}</aside>`;
+// Commit the history draft as one validated write; on failure the draft stays for correction.
+async function saveHistoryDraft() {
+  const record = historyDraft;
+  if (!record) return;
+  const date = v => typeof v === 'string' && /(Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
+  if (!date(record.started_at) || !date(record.ended_at)) throw new Error('请输入带时区的有效起止时间，例如 2026-12-07T18:30:00-05:00');
+  if (Date.parse(record.ended_at) < Date.parse(record.started_at) && record.source?.time_anomaly !== true) throw new Error('结束时间不得早于开始时间');
+  const next = structuredClone(data),
+    index = next.workouts.findIndex(w => w.id === record.id);
+  if (index < 0) next.workouts.push(structuredClone(record));
+  else next.workouts[index] = structuredClone(record);
+  const errors = [...validateSchema(packageData('backup', next), schema), ...businessErrors(next)];
+  if (errors.length) throw new Error(errors.join('\n'));
+  data = next;
+  await save();
+  historyBase = JSON.stringify(record);
+  status.textContent = '已保存修改';
+  render();
 }
 
 async function reviewPlanUpdate(workout){
@@ -634,5 +816,5 @@ async function discardWorkout(workout){
 
 function restSettings(){
  const settings=data.settings[0];
- return `<details id="rest-settings"><summary>休息计时器设置</summary><label class="rest-check"><input id="rest-auto-setting" type="checkbox" ${settings.rest_auto_start!==false?'checked':''}>完成力量工作组后自动计时</label><label>默认休息时长（秒）<input id="rest-default-seconds" type="number" min="1" max="86400" inputmode="numeric" value="${esc(settings.rest_default_seconds||DEFAULT_REST_SECONDS)}"></label><label class="rest-check"><input id="rest-sound-setting" type="checkbox" ${settings.rest_sound_enabled!==false?'checked':''}>到时播放提醒音</label>${button('试播提醒音','test-rest-sound')}<p>计划 rest_seconds 优先；未指定时使用默认值。设为 0 的计划动作不自动计时，热身组、有氧和活动度组也不自动启动。暂停、调整与手动计时均不影响训练录入。</p><p>iPhone 首次使用可试播以启用声音。锁屏及后台提醒取决于系统；回到页面后按真实时间校准。</p></details>`;
+ return `<details id="rest-settings"><summary>休息计时器设置</summary><label class="rest-check"><input id="rest-auto-setting" type="checkbox" ${settings.rest_auto_start!==false?'checked':''}>完成力量组（含热身）后自动计时</label><label>默认休息时长（秒）<input id="rest-default-seconds" type="number" min="1" max="86400" inputmode="numeric" value="${esc(settings.rest_default_seconds||DEFAULT_REST_SECONDS)}"></label><label class="rest-check"><input id="rest-sound-setting" type="checkbox" ${settings.rest_sound_enabled!==false?'checked':''}>到时播放提醒音</label><label class="rest-check"><input id="rest-awake-setting" type="checkbox" ${settings.rest_keep_awake!==false?'checked':''}>计时中保持屏幕常亮</label>${button('试播提醒音','test-rest-sound')}<p>计划 rest_seconds 优先；未指定时使用默认值。完成任一力量组（含热身）都会重新计时；设为 0 的动作以及有氧、活动度组只结束上一段休息，不新开计时。误点完成后撤销，会恢复仍在进行的上一段休息。暂停、调整与手动计时均不影响训练录入。</p><p>iPhone 首次使用请试播一次以启用声音；静音模式下可能听不到。计时中保持屏幕常亮，避免自动锁屏后网页被暂停。手动锁屏或切到其他应用时，iOS 会暂停网页，提醒音无法播放；回到应用后按真实时间显示休息结束。</p></details>`;
 }

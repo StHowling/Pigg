@@ -16,8 +16,47 @@ export function mountRestTimer({
   let audio = null,
     expiryBusy = false,
     lastWorkoutId = null,
-    lastDefault = null;
+    lastDefault = null,
+    wakeLock = null,
+    wakePending = false,
+    wakeRetryAt = 0;
+  const keepAwake = () => settings()?.rest_keep_awake !== false;
+  // Best effort: hold the screen on while a rest counts down, so the phone does not auto-lock
+  // and suspend the page before the alert. A manual lock or app switch still suspends it.
+  function syncWakeLock(want) {
+    if (!navigator.wakeLock) return;
+    if (!want) {
+      if (wakeLock) {
+        const lock = wakeLock;
+        wakeLock = null;
+        lock.release().catch(() => {});
+      }
+      return;
+    }
+    if (wakeLock || wakePending || document.visibilityState !== 'visible' || Date.now() < wakeRetryAt) return;
+    wakePending = true;
+    navigator.wakeLock.request('screen').then(lock => {
+      wakeLock = lock;
+      lock.addEventListener('release', () => {
+        if (wakeLock === lock) wakeLock = null;
+      });
+      if (!wantsWake()) syncWakeLock(false);
+    }).catch(() => {
+      wakeRetryAt = Date.now() + 10000;
+    }).finally(() => {
+      wakePending = false;
+    });
+  }
+  function wantsWake() {
+    const current = settings()?.rest_timer;
+    return keepAwake() && current?.status === 'running' && current.workout_id === workout()?.id;
+  }
   function prepareSound() {
+    // Called from taps: unlocks audio and requests the wake lock while user activation is fresh.
+    if (keepAwake() && workout()) {
+      wakeRetryAt = 0;
+      syncWakeLock(true);
+    }
     if (settings()?.rest_sound_enabled === false) return;
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
@@ -29,18 +68,27 @@ export function mountRestTimer({
   function playSound() {
     if (settings()?.rest_sound_enabled === false || !audio || audio.state !== 'running') return;
     try {
-      for (let i = 0; i < 3; i++) {
+      // Two bursts of alternating square-wave beeps: about 11 dB louder than a soft sine and
+      // rich in the 1–4 kHz range, so the alert cuts through gym music. Lowpass trims harshness.
+      const filter = audio.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 4000;
+      filter.connect(audio.destination);
+      const begin = audio.currentTime + .02;
+      for (let burst = 0; burst < 2; burst++) for (let i = 0; i < 4; i++) {
         const oscillator = audio.createOscillator(),
           gain = audio.createGain(),
-          start = audio.currentTime + i * .25;
-        oscillator.frequency.value = 880;
+          start = begin + burst * 1.1 + i * .22;
+        oscillator.type = 'square';
+        oscillator.frequency.value = i % 2 ? 1319 : 1047;
         gain.gain.setValueAtTime(0, start);
-        gain.gain.linearRampToValueAtTime(.12, start + .02);
-        gain.gain.exponentialRampToValueAtTime(.001, start + .18);
+        gain.gain.linearRampToValueAtTime(.32, start + .01);
+        gain.gain.setValueAtTime(.32, start + .15);
+        gain.gain.linearRampToValueAtTime(0, start + .17);
         oscillator.connect(gain);
-        gain.connect(audio.destination);
+        gain.connect(filter);
         oscillator.start(start);
-        oscillator.stop(start + .2);
+        oscillator.stop(start + .18);
       }
     } catch {}
   }
@@ -64,6 +112,8 @@ export function mountRestTimer({
     const workoutPage = location.hash.split('/')[0] === '#workout';
     panel.hidden = !active || !linked && !workoutPage;
     panel.classList.toggle('is-timing', !!linked);
+    panel.classList.toggle('is-finished', linked?.status === 'finished');
+    syncWakeLock(wantsWake());
     if (panel.hidden) {
       resize();
       return;
@@ -76,7 +126,7 @@ export function mountRestTimer({
     find('#rest-idle').hidden = !!linked;
     find('#rest-controls').hidden = !linked;
     setText(find('#rest-caption'), linked?.status === 'finished' ? '休息结束' : linked?.status === 'paused' ? '休息已暂停' : '组间休息');
-    setText(find('#rest-label'), linked?.label || '完成力量工作组后自动开始，计划休息时长优先。');
+    setText(find('#rest-label'), linked?.label || (settings().rest_auto_start !== false ? '完成力量组（含热身）后自动开始，计划休息时长优先。' : '自动休息已关闭，完成组后不会自动计时。'));
     if (linked) {
       setText(find('#rest-countdown'), formatRestTime(remainingRestMs(linked)));
       setText(find('#rest-toggle'), linked.status === 'paused' ? '继续' : linked.status === 'finished' ? '重新计时' : '暂停');
@@ -86,6 +136,8 @@ export function mountRestTimer({
     if (auto) auto.checked = settings().rest_auto_start !== false;
     const sound = document.querySelector('#rest-sound-setting');
     if (sound) sound.checked = settings().rest_sound_enabled !== false;
+    const awake = document.querySelector('#rest-awake-setting');
+    if (awake) awake.checked = keepAwake();
     resize();
   }
   async function tick() {
@@ -172,6 +224,7 @@ export function mountRestTimer({
     },
     dispose: () => {
       clearInterval(interval);
+      syncWakeLock(false);
       panel.remove();
       document.documentElement.style.setProperty('--rest-panel-space', '0px');
     }

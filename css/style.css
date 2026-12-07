@@ -86,11 +86,11 @@ input[type=file]::file-selector-button{font:inherit;color:var(--text);background
 /* Buttons: neutral by default, accent for the main action, red for destructive ones */
 button{cursor:pointer;margin:4px 6px 4px 0;padding:8px 14px;border:1px solid var(--line-strong);background:var(--btn);color:var(--text);font-weight:500;line-height:1.2}
 button:disabled{opacity:.5;cursor:default}
-:is(.primary,[data-action=resume],[data-action=finish],[data-action=save-plan],[data-action=import],.set-row:not(.is-done) [data-action=done]){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+:is(.primary,[data-action=resume],[data-action=finish],[data-action=save-plan],[data-action=import],[data-action=save-history],.set-row:not(.is-done) [data-action=done]){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 :is([data-action=delete-ex],[data-action=delete-set],[data-action=delete-workout],[data-action=restore]){color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,var(--line-strong))}
 @media(hover:hover){
   button:hover:not(:disabled){background:var(--btn-hover)}
-  :is(.primary,[data-action=resume],[data-action=finish],[data-action=save-plan],[data-action=import],.set-row:not(.is-done) [data-action=done]):hover:not(:disabled){background:var(--accent-hover)}
+  :is(.primary,[data-action=resume],[data-action=finish],[data-action=save-plan],[data-action=import],[data-action=save-history],.set-row:not(.is-done) [data-action=done]):hover:not(:disabled){background:var(--accent-hover)}
   :is([data-action=delete-ex],[data-action=delete-set],[data-action=delete-workout],[data-action=restore]):hover:not(:disabled){background:var(--danger-soft)}
   nav a:hover{color:var(--text)}
 }
@@ -150,9 +150,9 @@ dialog [data-choice=cancel]{background:transparent;border-color:transparent;colo
 
 @media(max-width:360px){main{padding-inline:10px}article{padding:12px}}
 
-#exercise-picker{width:min(580px,calc(100% - 24px));max-height:90dvh;overflow:auto}.picker-filters{display:flex;gap:8px;flex-wrap:wrap}.picker-filters label{flex:1 1 120px}.picker-results{max-height:34dvh;overflow:auto}.picker-results button{text-align:left;white-space:normal;overflow-wrap:anywhere}.picker-results small,#exercise-list small{display:block;opacity:.75;margin-top:4px}.picker-results button span{display:block}button.danger,[data-action="discard"]{color:light-dark(#9e2525,#ffb3b3);border-color:currentColor}.plan-update{margin:16px 0}.plan-update button{display:inline-block;width:auto}
+#exercise-picker{width:min(580px,calc(100% - 24px));max-height:90dvh;overflow:auto}.picker-filters{display:flex;gap:8px;flex-wrap:wrap}.picker-filters label{flex:1 1 120px}.picker-results{max-height:34dvh;overflow:auto}.picker-results button{text-align:left;white-space:normal;overflow-wrap:anywhere}.picker-results small,#exercise-list small{display:block;opacity:.75;margin-top:4px}.picker-results button span{display:block}button.danger,[data-action="discard"]{color:light-dark(#9e2525,#ffb3b3);border-color:currentColor}
 
-dialog{max-height:90dvh;overflow:auto}.plan-update{position:sticky;top:72px;z-index:2;box-shadow:0 4px 16px rgb(0 0 0/.12)}
+dialog{max-height:90dvh;overflow:auto}
 
 /* A live rest timer stays available without covering the final form controls. */
 body{padding-bottom:var(--rest-panel-space,0px)}
@@ -164,3 +164,23 @@ body{padding-bottom:var(--rest-panel-space,0px)}
 #rest-controls{display:flex;gap:5px;align-items:center}#rest-controls button{flex:1;min-width:0;padding:8px 5px;margin:0;font-size:.82rem;white-space:nowrap}#rest-countdown{font:600 1.7rem var(--mono);font-variant-numeric:tabular-nums;min-width:82px}#rest-announcement{margin:4px 0 0;color:var(--accent-text);font-size:.85rem}#rest-announcement:empty{display:none}
 #rest-settings{border:1px solid var(--line);border-radius:var(--radius);padding:10px;margin:12px 0}#rest-settings>summary{min-height:44px;padding:10px 0;cursor:pointer}#rest-settings p{font-size:.875rem;color:var(--muted)}#error:not(:empty){bottom:var(--rest-panel-space,0px)}
 @media(max-width:360px){#rest-panel{padding:8px}#rest-countdown{font-size:1.4rem;min-width:68px}#rest-controls{gap:3px}#rest-controls button{font-size:.75rem}}
+
+/* History cards: the title link covers the card; its buttons stay on top. */
+.history-item{position:relative}
+.history-item h3 a{color:inherit;text-decoration:none}
+.history-item h3 a::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.history-item h3 a:focus-visible{outline:none}
+.history-item:has(h3 a:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.history-item button{position:relative;z-index:1}
+@media(hover:hover){.history-item:hover{border-color:var(--line-strong)}}
+
+/* History edits are a draft: an opaque bar keeps save / discard in reach until resolved. */
+.draft-bar{position:sticky;bottom:calc(var(--rest-panel-space,0px) + 8px);z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 0;padding:10px 12px;background:var(--surface);border:1px solid var(--accent);border-radius:var(--radius-lg);box-shadow:0 8px 24px rgb(0 0 0/.18)}
+.draft-bar p{flex:1 1 100%;margin:0;font-size:.875rem;font-weight:600;color:var(--text)}
+.draft-bar button{flex:1 1 0;margin:0}
+.export-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.export-row button{margin:0;font-size:.875rem}
+input[aria-invalid=true]{border-color:var(--danger);outline-color:var(--danger)}
+
+#rest-panel.is-finished{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+#rest-panel.is-finished #rest-countdown,#rest-panel.is-finished #rest-caption{color:var(--accent-text)}

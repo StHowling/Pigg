@@ -78,17 +78,36 @@ export function finishExpiredRest(timer, now = Date.now()) {
     notified_at: new Date(now).toISOString()
   };
 }
+// A one-level copy of a rest that is still counting, so undoing an accidental completion
+// can return to it instead of losing the rest altogether.
+function stillCounting(timer, now) {
+  if (!timer || timer.status === 'finished' || remainingRestMs(timer, now) <= 0) return null;
+  const {previous, ...rest} = timer;
+  return rest;
+}
 export function timerAfterSetChange(settings, workout, instance, set, now = Date.now()) {
   const current = settings.rest_timer || null;
-  if (!set.completed && current?.workout_id === workout.id && current.set_id === set.id) return null;
-  if (workout.status !== 'active' || !set.completed || set.set_type !== 'working' || activityType(instance.snapshot) !== 'strength' || settings.rest_auto_start === false) return current;
+  if (workout.status !== 'active') return current;
+  const own = current?.workout_id === workout.id;
+  if (!set.completed) {
+    if (!own || current.set_id !== set.id) return current;
+    const previous = stillCounting(current.previous, now);
+    return previous ? {...previous, notified_at: null, previous: null} : null;
+  }
+  if (settings.rest_auto_start === false) return current;
+  // Completing any set ends the rest before it; every strength set, warm-up included, starts a new one.
+  if (activityType(instance.snapshot) !== 'strength') return null;
   const seconds = restSeconds(settings, instance.target?.rest_seconds);
-  return seconds === 0 ? null : createRestTimer({
-    workoutId: workout.id,
-    setId: set.id,
-    label: instance.snapshot.name_zh || instance.snapshot.name,
-    seconds
-  }, now);
+  if (seconds === 0) return null;
+  return {
+    ...createRestTimer({
+      workoutId: workout.id,
+      setId: set.id,
+      label: instance.snapshot.name_zh || instance.snapshot.name,
+      seconds
+    }, now),
+    previous: own ? stillCounting(current, now) : null
+  };
 }
 export function formatRestTime(milliseconds) {
   const seconds = Math.ceil(Math.max(0, milliseconds) / 1000);
@@ -98,5 +117,5 @@ export function restTimerIsLinked(timer, data) {
   if (!timer) return true;
   const workout = data.workouts.find(w => w.id === timer.workout_id && w.status === 'active');
   if (!workout) return false;
-  return timer.set_id === null || workout.exercises.some(e => activityType(e.snapshot)==='strength' && e.sets.some(s => s.id === timer.set_id && s.completed && s.set_type === 'working'));
+  return timer.set_id === null || workout.exercises.some(e => activityType(e.snapshot)==='strength' && e.sets.some(s => s.id === timer.set_id && s.completed));
 }

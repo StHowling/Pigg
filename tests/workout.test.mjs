@@ -1,7 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedData, startWorkout, makeInstance, completionErrors } from '../js/workout.js';
+import { seedData, startWorkout, makeInstance, completionErrors, parseClock, formatClock } from '../js/workout.js';
 import { businessErrors } from '../js/business.js';
+test('cardio durations are typed as mm:ss and stored as seconds', () => {
+  assert.equal(parseClock('25:30'), 1530);
+  assert.equal(parseClock('0:45'), 45);
+  assert.equal(parseClock('1:05:00'), 3900);
+  assert.equal(parseClock('25：30'), 1530);
+  assert.equal(parseClock(' 30 '), 1800, 'a bare number means minutes');
+  assert.equal(parseClock('12.5'), 750);
+  assert.equal(parseClock(''), null);
+  for (const bad of ['25:', '25:60', '1:60:00', 'abc', '-5', '1:2:3:4']) assert.ok(Number.isNaN(parseClock(bad)), bad);
+  assert.equal(formatClock(1530), '25:30');
+  assert.equal(formatClock(45), '00:45');
+  assert.equal(formatClock(3900), '65:00');
+  assert.equal(formatClock(null), '');
+  for (const seconds of [0, 59, 60, 1530, 3600, 5432]) assert.equal(parseClock(formatClock(seconds)), seconds);
+});
 test('prefill is not completed and never copies actual RIR', () => {
   const d = seedData();
   d.plans.push({

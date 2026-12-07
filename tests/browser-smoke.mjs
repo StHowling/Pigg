@@ -94,18 +94,67 @@ try {
   await page.getByRole('heading', {
     name: '训练历史'
   }).waitFor();
-  // Correct a completed historical record, preserving completion and a stable refresh URL.
-  await page.getByRole('button', {
-    name: '查看/修正',
-    exact: true
-  }).click();
+  // History edits are a draft: nothing is stored until saved, and discarding rolls back.
+  const storedReps = () => page.evaluate(async () => {
+    const {openDatabase, readAll} = await import('./js/db.js');
+    const db = await openDatabase(), all = await readAll(db);
+    db.close();
+    return all.workouts.find(w => w.status === 'finished').exercises[0].sets[0].reps;
+  });
+  // Tapping the card title (not only the small button) opens the record.
+  await page.locator('.history-item h3 a').first().click();
+  await page.waitForURL(/#workout\//);
   await page.locator('[data-field="reps"]').fill('11');
-  await page.waitForFunction(() => document.querySelector('#status').textContent === '已保存');
+  await page.getByRole('region', {name: '历史记录修改'}).waitFor();
+  assert.equal(await storedReps(), 10, 'history edits must not be written before saving');
+  await page.getByRole('button', {name: '放弃修改', exact: true}).click();
+  await page.getByRole('region', {name: '历史记录修改'}).waitFor({state: 'hidden'});
+  assert.equal(await page.locator('[data-field="reps"]').inputValue(), '10');
+  // Clearing a confirmed value keeps the set confirmed and restores the value on blur.
+  await page.locator('[data-field="reps"]').fill('');
+  await page.locator('#notes').focus();
+  await page.getByRole('alert').filter({hasText: '已恢复原值'}).waitFor();
+  assert.equal(await page.locator('[data-field="reps"]').inputValue(), '10');
+  await page.getByText('✓ 已完成', {exact: false}).waitFor();
+  // A finished workout can be exported on its own.
+  const singleEvent = page.waitForEvent('download');
+  await page.getByRole('button', {name: '导出本次分析数据', exact: true}).click();
+  const oneWorkout = JSON.parse(await readFile(await (await singleEvent).path(), 'utf8'));
+  assert.equal(oneWorkout.type, 'analysis');
+  assert.equal(oneWorkout.data.workouts.length, 1);
+  assert.equal(oneWorkout.data.profile.length, 1);
+  await page.locator('[data-field="reps"]').fill('11');
+  await page.getByRole('button', {name: '保存修改', exact: true}).click();
+  await page.waitForFunction(() => document.querySelector('#status').textContent === '已保存修改');
+  assert.equal(await storedReps(), 11);
   await page.reload();
   await page.getByText('✓ 已完成', {
     exact: false
   }).waitFor();
   assert.equal(await page.locator('[data-field="reps"]').inputValue(), '11');
+  // A backfill stays a draft: leaving it adds nothing; saving adds exactly one record.
+  const workoutCount = () => page.evaluate(async () => {
+    const {openDatabase, readAll} = await import('./js/db.js');
+    const db = await openDatabase(), all = await readAll(db);
+    db.close();
+    return all.workouts.length;
+  });
+  const countBefore = await workoutCount();
+  await page.getByRole('button', {name: '返回历史', exact: true}).click();
+  await page.getByRole('button', {name: '补录训练', exact: true}).click();
+  await page.getByText('补录训练尚未保存', {exact: true}).waitFor();
+  await page.getByRole('link', {name: '首页', exact: true}).click();
+  await page.getByRole('heading', {name: '开始训练'}).waitFor();
+  assert.equal(await workoutCount(), countBefore);
+  await page.getByRole('link', {name: '历史', exact: true}).click();
+  await page.getByRole('button', {name: '补录训练', exact: true}).click();
+  await page.getByRole('button', {name: '保存修改', exact: true}).click();
+  await page.waitForFunction(() => document.querySelector('#status').textContent === '已保存修改');
+  assert.equal(await workoutCount(), countBefore + 1);
+  await page.getByRole('button', {name: '返回历史', exact: true}).click();
+  await page.locator('.history-item').filter({hasText: '补录训练'}).getByRole('button', {name: '删除', exact: true}).click();
+  await page.waitForFunction(() => document.querySelector('#status').textContent === '已保存');
+  assert.equal(await workoutCount(), countBefore);
   // The long catalog is folded by default and can be expanded without hiding data actions.
   // Import the documented example twice: the second import must be idempotent.
   const example = await readFile(new URL('../examples/training_plan.json', import.meta.url), 'utf8');
@@ -296,13 +345,13 @@ try {
   // Contextual insertion, search, replacement and plan sync preserve actual history.
   const beforeStructure=await snapshot();const sourceWorkout=beforeStructure.workouts.find(w=>w.status==='active');const sourceVersion=structuredClone(beforeStructure.plan_versions.find(v=>v.id===sourceWorkout.plan_version_id));
   await page.locator('#view article').first().getByRole('button',{name:'在此后添加动作',exact:true}).click();assert.equal(await page.locator('#picker-position').inputValue(),'1');await page.locator('#picker-query').fill('face pull');await page.locator('#picker-equipment').selectOption('cable');await page.locator('#picker-position').selectOption('0');await page.screenshot({path:'test-results/exercise-picker.png'});await page.locator('#picker-results button').first().click();
-  let current=(await snapshot()).workouts.find(w=>w.id===sourceWorkout.id);assert.equal(current.exercises[0].snapshot.name,'Face Pull');await page.getByRole('complementary',{name:'训练计划更新'}).waitFor();
+  let current=(await snapshot()).workouts.find(w=>w.id===sourceWorkout.id);assert.equal(current.exercises[0].snapshot.name,'Face Pull');assert.equal(await page.getByRole('complementary',{name:'训练计划更新'}).count(),0,'structure edits must not pop a floating plan notice');
   await page.locator('#view article').first().getByRole('button',{name:'下移',exact:true}).click();
   await page.locator('#view article').filter({has:page.getByRole('heading',{name:/面拉/})}).getByRole('button',{name:'替换动作',exact:true}).click();await page.locator('#picker-query').fill('绳索卷腹');await page.locator('#picker-results button').first().click();
-  await page.getByRole('button',{name:'仅本次训练',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.plan-update'));assert.equal(await page.getByRole('button',{name:'按本次编排更新计划',exact:true}).isVisible(),true);
-  await page.locator('#view article').filter({has:page.getByRole('heading',{name:/绳索卷腹/})}).getByRole('button',{name:'添加组',exact:true}).click();await page.getByText('本次动作编排已变更，是否更新训练计划？',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'按本次编排更新计划',exact:true}).isVisible(),true);
+  await page.locator('#view article').filter({has:page.getByRole('heading',{name:/绳索卷腹/})}).getByRole('button',{name:'添加组',exact:true}).click();assert.equal(await page.locator('.plan-update').count(),0);
   await page.locator('[data-field="weight"]').first().fill('210');await page.locator('[data-field="reps"]').first().fill('10');await page.getByRole('button',{name:'确认完成',exact:true}).first().click();await page.getByText('✓ 已完成',{exact:false}).first().waitFor();
-  await page.getByRole('button',{name:'结束训练',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'继续训练',exact:true}).click();assert.equal((await snapshot()).workouts.find(w=>w.id===sourceWorkout.id).status,'active');
+  await page.getByRole('button',{name:'结束训练',exact:true}).click();await page.getByRole('dialog').getByText(/本次动作编排与计划不同/).waitFor();await page.getByRole('dialog').getByRole('button',{name:'继续训练',exact:true}).click();assert.equal((await snapshot()).workouts.find(w=>w.id===sourceWorkout.id).status,'active');
   await page.getByRole('button',{name:'结束训练',exact:true}).click();await page.getByRole('button',{name:'保存训练并更新计划',exact:true}).click();await page.getByRole('button',{name:'返回训练',exact:true}).click();assert.equal((await snapshot()).plan_versions.length,beforeStructure.plan_versions.length);
   await page.getByRole('button',{name:'结束训练',exact:true}).click();await page.getByRole('button',{name:'保存训练并更新计划',exact:true}).click();await page.getByRole('button',{name:'保存计划新版本',exact:true}).click();await page.getByRole('heading',{name:'训练历史',exact:true}).waitFor();
   const synced=await snapshot();const savedWorkout=synced.workouts.find(w=>w.id===sourceWorkout.id),newVersion=synced.plan_versions.find(v=>v.id===savedWorkout.plan_sync_version_id);assert.equal(savedWorkout.status,'finished');assert.equal(savedWorkout.plan_version_id,sourceVersion.id);assert.deepEqual(synced.plan_versions.find(v=>v.id===sourceVersion.id),sourceVersion);assert.equal(newVersion.exercises.length,2);assert.equal(newVersion.exercises[0].target_weight,90);assert.equal(newVersion.exercises[1].target_sets,2);assert.equal(newVersion.exercises[1].target_weight,undefined);
