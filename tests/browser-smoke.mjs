@@ -101,6 +101,7 @@ try {
     exact: false
   }).waitFor();
   assert.equal(await page.locator('[data-field="reps"]').inputValue(), '11');
+  // The long catalog is folded by default and can be expanded without hiding data actions.
   // Import the documented example twice: the second import must be idempotent.
   const example = await readFile(new URL('../examples/training_plan.json', import.meta.url), 'utf8');
   await page.getByRole('link', {
@@ -133,7 +134,10 @@ try {
   // Imported names and IDs remain inert text, including inside attributes.
  const hostile=JSON.parse(example);hostile.data.plans=[];hostile.data.plan_versions=[];hostile.data.exercises=[{id:'"><img src=x onerror="window.__xss=1">',name:'<script>window.__xss=1</script>',tracking_type:'duration',laterality:'bilateral'}];
  await page.locator('#json').fill(JSON.stringify(hostile));await page.getByRole('button',{name:'合并导入',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#json').value==='');assert.equal(await page.evaluate(()=>window.__xss),undefined);assert.equal(await page.locator('img').count(),0);
- // A failed multi-store transaction must preserve its prior contents.
+ assert.equal(await page.locator('#exercise-library').getAttribute('open'), null);
+  assert.equal(await page.locator('#exercise-search').isVisible(), false);
+  assert.equal(await page.getByRole('button',{name:'完整备份',exact:true}).isVisible(),true);
+  // A failed multi-store transaction must preserve its prior contents.
   const atomic = await page.evaluate(async () => {
     const {
       openDatabase,
@@ -213,6 +217,7 @@ try {
     exact: true
   }).click();
   const backupDownload = await downloadEvent;
+  await page.waitForFunction(()=>document.querySelector('#view').textContent.includes('最近发起备份：')&&!document.querySelector('#view').textContent.includes('最近发起备份：尚未备份'));
   const backup = JSON.parse(await readFile(await backupDownload.path(), 'utf8'));
   await page.locator('#json').fill(JSON.stringify(backup));
   await page.getByRole('button', {
@@ -252,7 +257,7 @@ try {
     const history = await readFile(process.env.PRIVATE_HISTORY_FILE,'utf8');
     const payload = JSON.parse(history);
     await page.getByRole('link',{name:'数据',exact:true}).click();
-    await page.locator('#exercise-search').fill('划船');
+    assert.equal(await page.locator('#exercise-library').getAttribute('open'),null);await page.locator('#exercise-library > summary').click();await page.locator('#exercise-search').fill('划船');
     assert.ok(await page.locator('#exercise-list > p:visible').count() >= 3);
     for(let i=0;i<2;i++) {await page.locator('#file').setInputFiles(process.env.PRIVATE_HISTORY_FILE);await page.waitForFunction(()=>document.querySelector('#json').value.length>10000);await page.getByRole('button',{name:'合并导入',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#json').value==='');}
     const actual=await snapshot();

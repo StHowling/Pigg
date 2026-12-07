@@ -1,3 +1,4 @@
+import {setupUpdates} from './updates.js';
 import {catalog, exerciseLabel} from './catalog.js';
 import { openDatabase, readAll, commitChanges } from './db.js';
 import { validatePackage, mergeData } from './validation.js';
@@ -69,7 +70,7 @@ function render() {
   } else if (page === 'history') {
     view.innerHTML = `<h1>训练历史</h1>${button('补录训练', 'backfill')}<label>开始日期<input id="from" type="date"></label><label>结束日期<input id="to" type="date"></label><label>计划<select id="filter-plan"><option value="">全部</option>${data.plans.map(p => `<option value="${esc(p.id)}">${esc(data.plan_versions.find(v => v.plan_id === p.id)?.name || p.id)}</option>`).join('')}</select></label><label>动作<select id="filter-ex"><option value="">全部</option>${data.exercises.map(e => `<option value="${esc(e.id)}">${esc(exerciseLabel(e))}</option>`).join('')}</select></label>${button('筛选', 'filter')}<div id="history-list">${historyList(data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)))}</div>`;
   } else {
-    view.innerHTML = `<h1>数据</h1><h2>个人资料</h2><textarea id="profile" rows="5">${esc(JSON.stringify(data.profile[0], null, 2))}</textarea>${button('保存资料', 'profile')}<h2>动作库</h2><label>搜索动作（中英文）<input id="exercise-search" type="search" placeholder="例如：划船 / row"></label><div id="exercise-list">${data.exercises.map(e => `<p>${esc(exerciseLabel(e))} · ${esc(e.id)} ${button('编辑', 'edit-ex', `data-id="${esc(e.id)}"`)}${button(e.archived ? '恢复' : '归档', 'archive-ex', `data-id="${esc(e.id)}"`)}</p>`).join('')}</div><textarea id="exercise-json" placeholder='{"name":"新动作","tracking_type":"weight_reps","laterality":"bilateral"}'></textarea>${button('保存动作', 'save-ex')}<h2>交换与备份</h2><p>最近发起备份：${esc(data.settings[0]?.last_backup_at || '尚未备份')}</p><label>开始日期<input id="export-from" type="date"></label><label>结束日期<input id="export-to" type="date"></label>${button('导出分析数据', 'analysis')}${button('导出全部计划', 'plans-export')}${button('完整备份', 'backup')}${button('复制分析 JSON', 'copy-analysis')}<label>JSON 文件<input id="file" type="file" accept=".json,application/json"></label><textarea id="json" rows="10">${esc(draft)}</textarea>${button('校验并预览', 'check')}${button('合并导入', 'import')}${button('完整替换恢复', 'restore')}<pre id="preview"></pre>`;
+    view.innerHTML = `<h1>数据</h1><h2>个人资料</h2><textarea id="profile" rows="5">${esc(JSON.stringify(data.profile[0], null, 2))}</textarea>${button('保存资料', 'profile')}<details id="exercise-library"><summary>动作库（${data.exercises.length} 个动作）</summary><label>搜索动作（中英文）<input id="exercise-search" type="search" placeholder="例如：划船 / row"></label><div id="exercise-list">${data.exercises.map(e => `<p>${esc(exerciseLabel(e))} · ${esc(e.id)} ${button('编辑', 'edit-ex', `data-id="${esc(e.id)}"`)}${button(e.archived ? '恢复' : '归档', 'archive-ex', `data-id="${esc(e.id)}"`)}</p>`).join('')}</div><textarea id="exercise-json" placeholder='{"name":"新动作","tracking_type":"weight_reps","laterality":"bilateral"}'></textarea>${button('保存动作', 'save-ex')}</details><h2>交换与备份</h2><p>最近发起备份：${esc(data.settings[0]?.last_backup_at || '尚未备份')}</p><label>开始日期<input id="export-from" type="date"></label><label>结束日期<input id="export-to" type="date"></label>${button('导出分析数据', 'analysis')}${button('导出全部计划', 'plans-export')}${button('完整备份', 'backup')}${button('复制分析 JSON', 'copy-analysis')}<label>JSON 文件<input id="file" type="file" accept=".json,application/json"></label><textarea id="json" rows="10">${esc(draft)}</textarea>${button('校验并预览', 'check')}${button('合并导入', 'import')}${button('完整替换恢复', 'restore')}<pre id="preview"></pre>`;
   }
 }
 function field(label, key, value) {
@@ -420,7 +421,7 @@ try {
   await save();
   status.textContent = '已保存';
   render();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(error);
+  await setupUpdates({beforeReload:async()=>{await queue;if(active()&&!confirm('训练记录已保存。现在更新并恢复当前训练？'))throw new Error('已暂缓更新，可继续训练');},onError:error});
 } catch (e) {
   error(e);
 }
