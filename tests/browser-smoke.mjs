@@ -312,7 +312,19 @@ try {
   await context.setOffline(true);await page.getByRole('button',{name:'添加动作',exact:true}).click();await page.locator('#picker-query').fill('plank');await page.locator('#picker-equipment').selectOption('bodyweight');await page.locator('#picker-muscle').selectOption('core');await page.locator('#picker-results button').first().click();await page.locator('legend').first().waitFor();await context.setOffline(false);await page.getByRole('button',{name:'放弃本次录入',exact:true}).click();await page.getByRole('heading',{name:'开始训练',exact:true}).waitFor();
   await page.getByRole('link',{name:'数据',exact:true}).click();await page.locator('#exercise-library > summary').click();await page.locator('#exercise-search').fill('绳索卷腹');await page.locator('#exercise-equipment').selectOption('barbell');assert.equal(await page.locator('#exercise-list > p:visible').count(),0);await page.locator('#exercise-equipment').selectOption('cable');await page.locator('#exercise-muscle').selectOption('abdominals');assert.ok(await page.locator('#exercise-list > p:visible').count()>0);
   const analysisEvent=page.waitForEvent('download');await page.getByRole('button',{name:'导出分析数据',exact:true}).click();const analysisDownload=await analysisEvent;const analysisPackage=JSON.parse(await readFile(await analysisDownload.path(),'utf8'));assert.ok(analysisPackage.data.plan_versions.some(v=>v.id===newVersion.id));assert.equal(analysisPackage.data.workouts.find(w=>w.id===sourceWorkout.id).plan_version_id,sourceVersion.id);
-  console.log('PASS: contextual insert, position choice, search/filters, replacement, per-workout edits, immutable plan sync, finish/cancel/discard, offline picker');
+  assert.ok(analysisPackage.analysis_metadata.workouts.some(w=>w.workout_id===sourceWorkout.id));
+  const compactEvent=page.waitForEvent('download');await page.getByRole('button',{name:'导出精简分析数据',exact:true}).click();
+  const compactDownload=await compactEvent,compactPackage=JSON.parse(await readFile(await compactDownload.path(),'utf8'));
+  assert.equal(compactPackage.analysis_metadata.compact,true);
+  for(const w of compactPackage.data.workouts)for(const e of w.exercises)for(const s of e.sets){assert.equal(s.last?.source?.raw,undefined);assert.equal(s.last?.last,undefined);}
+  // Valid prefilled drafts are flagged but never auto-completed.
+  await page.getByRole('link',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'Day A',exact:true}).click();await page.getByRole('button',{name:'使用计划目标',exact:true}).click();
+  await page.locator('legend').first().waitFor();
+  await page.getByRole('button',{name:'结束训练',exact:true}).click();await page.getByText(/疑似漏确认组/).waitFor();
+  await page.getByRole('dialog').getByRole('button',{name:'继续训练',exact:true}).click();
+  assert.ok((await snapshot()).workouts.find(w=>w.status==='active').exercises.flatMap(e=>e.sets).every(s=>!s.completed));
+  await page.getByRole('button',{name:'放弃本次录入',exact:true}).click();await page.getByRole('heading',{name:'开始训练',exact:true}).waitFor();
+  console.log('PASS: contextual insert, position choice, search/filters, replacement, per-workout edits, immutable plan sync, finish/cancel/discard, offline picker, compact analysis and pending-set review');
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('PASS: recording, refresh recovery, history, mobile width, plan import/idempotency, transaction rollback, editor lock, offline plan start, backup/restore equality, malformed JSON preservation');
   await context.close();

@@ -76,7 +76,7 @@ export function mountRestTimer({
     find('#rest-idle').hidden = !!linked;
     find('#rest-controls').hidden = !linked;
     setText(find('#rest-caption'), linked?.status === 'finished' ? '休息结束' : linked?.status === 'paused' ? '休息已暂停' : '组间休息');
-    setText(find('#rest-label'), linked?.label || '完成工作组后自动开始，计划休息时长优先。');
+    setText(find('#rest-label'), linked?.label || '完成力量工作组后自动开始，计划休息时长优先。');
     if (linked) {
       setText(find('#rest-countdown'), formatRestTime(remainingRestMs(linked)));
       setText(find('#rest-toggle'), linked.status === 'paused' ? '继续' : linked.status === 'finished' ? '重新计时' : '暂停');

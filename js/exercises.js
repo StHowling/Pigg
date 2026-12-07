@@ -22,7 +22,8 @@ export const equipmentNames = {
   parallel_bars: '双杠',
   elliptical: '椭圆机',
   jump_rope: '跳绳',
-  ski_erg: '滑雪机'
+  ski_erg: '滑雪机',
+  stability_ball: '瑜伽球'
 };
 export const muscleNames = {
   erector_spinae: '竖脊肌',
