@@ -1,4 +1,4 @@
-const CACHE = 'lifelog-v9';
+const CACHE = 'lifelog-v10';
 const ASSETS = ['./','./index.html','./css/style.css','./js/app.js','./js/rest-timer.js','./js/rest-ui.js','./js/exercises.js','./js/dialogs.js','./js/workout-plan.js','./js/db.js','./js/validation.js','./js/business.js','./js/schema.js','./schemas/data.schema.json','./js/workout.js','./js/catalog.js','./js/updates.js','./manifest.json','./icon.svg','./icon-192.png','./icon-512.png'];
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);

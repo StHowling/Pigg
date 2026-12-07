@@ -12,8 +12,8 @@ const server=createServer(async(req,res)=>{try{
  if(!file.startsWith(root+'/')&&!file.startsWith(root+'\\')){res.writeHead(403).end();return;}
  let content=await readFile(file);
  if(revision===0 && extname(file)==='.html')content=Buffer.from(content.toString().replace('<aside id="updates" aria-label="应用更新"></aside>',''));
- if(pathname==='/sw.js')content=Buffer.from(content.toString().replace('lifelog-v9',`lifelog-v9-update-test-${revision}`));
- if(pathname==='/js/updates.js')content=Buffer.from(content.toString().replace('0.1.9',`0.1.9-test-${revision}`));
+ if(pathname==='/sw.js')content=Buffer.from(content.toString().replace('lifelog-v10',`lifelog-v10-update-test-${revision}`));
+ if(pathname==='/js/updates.js')content=Buffer.from(content.toString().replace('0.1.10',`0.1.10-test-${revision}`));
  res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.json':'application/json','.css':'text/css','.svg':'image/svg+xml'})[extname(file)]||'application/octet-stream');res.end(content);
 }catch{res.writeHead(404).end();}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));

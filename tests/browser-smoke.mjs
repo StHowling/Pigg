@@ -32,6 +32,8 @@ const server = createServer(async (req, res) => {
   }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+// iOS Safari zooms the page when focusing a form control whose text is smaller than 16px.
+const smallFields = page => page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]),select,textarea')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.dataset.field || e.tagName));
 const browser = await playwright[engine].launch({
   headless: true,
   executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined
@@ -73,6 +75,7 @@ try {
   await page.getByText('✓ 已完成', {
     exact: false
   }).waitFor();
+  assert.deepEqual(await smallFields(page), [], 'workout form controls must be at least 16px');
   await page.reload();
   await page.getByText('✓ 已完成', {
     exact: false
@@ -139,6 +142,7 @@ try {
  assert.equal(await page.locator('#exercise-library').getAttribute('open'), null);
   assert.equal(await page.locator('#exercise-search').isVisible(), false);
   assert.equal(await page.getByRole('button',{name:'完整备份',exact:true}).isVisible(),true);
+  assert.deepEqual(await smallFields(page), [], 'data form controls must be at least 16px');
   // A failed multi-store transaction must preserve its prior contents.
   const atomic = await page.evaluate(async () => {
     const {
