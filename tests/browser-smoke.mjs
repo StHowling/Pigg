@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -246,6 +247,18 @@ try {
     path: 'test-results/mobile-workout.png',
     fullPage: true
   });
+  if (process.env.PRIVATE_HISTORY_FILE) {
+    if (process.env.TEST_BASE_URL) throw new Error('Private history validation must use the local test server');
+    const history = await readFile(process.env.PRIVATE_HISTORY_FILE,'utf8');
+    const payload = JSON.parse(history);
+    await page.getByRole('link',{name:'数据',exact:true}).click();
+    await page.locator('#exercise-search').fill('划船');
+    assert.ok(await page.locator('#exercise-list > p:visible').count() >= 3);
+    for(let i=0;i<2;i++) {await page.locator('#file').setInputFiles(process.env.PRIVATE_HISTORY_FILE);await page.waitForFunction(()=>document.querySelector('#json').value.length>10000);await page.getByRole('button',{name:'合并导入',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#json').value==='');}
+    const actual=await snapshot();
+    for(const workout of payload.data.workouts)assert.ok(isDeepStrictEqual(actual.workouts.find(w=>w.id===workout.id),workout),'Imported history observations changed');
+    console.log('PASS: private history imported twice without duplication or changed observations');
+  }
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('PASS: recording, refresh recovery, history, mobile width, plan import/idempotency, transaction rollback, editor lock, offline plan start, backup/restore equality, malformed JSON preservation');
   await context.close();

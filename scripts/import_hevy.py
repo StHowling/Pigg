@@ -7,17 +7,20 @@ import math
 import sys
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 def stable(prefix, value):
     return prefix + '_' + hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:24]
 
-def convert(path, mapping, offset, date_format=None):
+def convert(path, mapping, offset, date_format=None, timezone_name=None, catalog=None):
     data = {key: [] for key in ['profile','exercises','plans','plan_versions','workouts','settings']}
     report = {'success': 0, 'skipped': 0, 'conflicts': 0, 'failed': 0, 'warnings': []}
     sessions, exercises = {}, {}
     def stamp(raw):
         dt = datetime.strptime(raw, date_format) if date_format else datetime.fromisoformat(raw.replace('Z','+00:00'))
         if dt.tzinfo is None:
+            if timezone_name:
+                return dt.replace(tzinfo=ZoneInfo(timezone_name)).isoformat()
             if not offset: raise ValueError('naive timestamp requires --timezone-offset')
             sign = -1 if offset[0] == '-' else 1
             hours, minutes = map(int, offset[1:].split(':'))
@@ -45,7 +48,7 @@ def convert(path, mapping, offset, date_format=None):
                 start, end = stamp(get('started_at')), stamp(get('ended_at'))
                 workout_id = stable('hevy',get('workout_id') or [get('name'),start,end])
                 if workout_id not in sessions:
-                    sessions[workout_id]={'id':workout_id,'name':get('name'),'plan_version_id':None,'started_at':start,'ended_at':end,'status':'finished','notes':get('workout_notes'),'exercises':[],'source':{'provider':'hevy','original_id':get('workout_id') or None,'time_anomaly':datetime.fromisoformat(end)<datetime.fromisoformat(start)}}
+                    sessions[workout_id]={'id':workout_id,'name':get('name'),'plan_version_id':None,'started_at':start,'ended_at':end,'status':'finished','notes':get('workout_notes'),'exercises':[],'source':{'provider':'hevy','original_id':get('workout_id') or None,'time_anomaly':datetime.fromisoformat(end)<datetime.fromisoformat(start),'timezone':timezone_name}}
                 workout=sessions[workout_id]
                 if (workout['started_at'],workout['ended_at'],workout['name'])!=(start,end,get('name')):
                     report['conflicts']+=1
@@ -54,11 +57,12 @@ def convert(path, mapping, offset, date_format=None):
                 if not name: raise ValueError('empty exercise name')
                 weight,reps,duration,distance=number('weight'),number('reps'),number('duration_seconds'),number('distance_meters')
                 if reps is not None and (not reps.is_integer() or reps < 0): raise ValueError('invalid reps')
-                tracking=get('tracking_type') or ('distance_duration' if distance is not None and distance>0 else 'duration' if duration is not None and duration>0 and not reps else 'weight_reps' if weight is not None else 'bodyweight_reps')
+                known=next((e for e in (catalog or []) if name in [e['name'],e.get('name_en'),*e.get('aliases',[])]),None)
+                tracking=(known['tracking_type'] if known else get('tracking_type')) or ('distance_duration' if distance is not None and distance>0 else 'duration' if duration is not None and duration>0 and not reps else 'weight_reps' if weight is not None else 'bodyweight_reps')
                 if tracking not in ('weight_reps','bodyweight_reps','duration','distance_duration'):raise ValueError('invalid explicit tracking_type')
-                eid=stable('exercise',name)
+                eid=known['id'] if known else stable('exercise',name)
                 if eid in exercises and exercises[eid]['tracking_type']!=tracking: raise ValueError('conflicting tracking types; review source rows')
-                exercises[eid]={'id':eid,'name':name,'tracking_type':tracking,'laterality':'unknown','source':{'provider':'hevy','laterality_unknown':True}}
+                exercises[eid]=known.copy() if known else {'id':eid,'name':name,'tracking_type':tracking,'laterality':'unknown','source':{'provider':'hevy','laterality_unknown':True}}
                 if not workout['exercises'] or workout['exercises'][-1]['exercise_id']!=eid:
                     workout['exercises'].append({'id':stable('instance',[workout_id,len(workout['exercises']),eid]),'exercise_id':eid,'snapshot':exercises[eid].copy(),'sets':[],'skipped':False,'target':None})
                 instance=workout['exercises'][-1]
@@ -84,11 +88,13 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('csv');parser.add_argument('--mapping',required=True,help='JSON object mapping canonical fields to reviewed CSV headers')
     parser.add_argument('--timezone-offset',help='Explicit historical offset, e.g. -05:00 (use = for negative values)')
+    parser.add_argument('--timezone');parser.add_argument('--catalog');parser.add_argument('--report');
     parser.add_argument('--date-format');parser.add_argument('--output',required=True)
     args=parser.parse_args()
     try:
-        package,report=convert(args.csv,json.loads(Path(args.mapping).read_text(encoding='utf-8-sig')),args.timezone_offset,args.date_format)
+        package,report=convert(args.csv,json.loads(Path(args.mapping).read_text(encoding='utf-8-sig')),args.timezone_offset,args.date_format,args.timezone,json.loads(Path(args.catalog).read_text(encoding='utf-8-sig'))['data']['exercises'] if args.catalog else None)
         print(json.dumps(report,ensure_ascii=False,indent=2))
+        if args.report:Path(args.report).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         if report['failed'] or report['conflicts']:return 1
         Path(args.output).write_text(json.dumps(package,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         return 0

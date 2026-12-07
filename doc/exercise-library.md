@@ -1,0 +1,14 @@
+# 中英文动作库
+
+内置动作库包含 37 个动作，覆盖负重次数、徒手次数、时长、距离与时长四种记录类型。名称保留稳定英文 name，并增加 name_en、name_zh 和 aliases；界面显示中文及英文，可按两种语言搜索。新增版本只补充缺失字段，不覆盖用户已编辑的动作定义，也不修改历史快照。
+
+器械变式保持独立 ID，例如杠铃俯身划船、史密斯俯身划船、V 把坐姿绳索划船。已存在的 squat、row、plank、pushup、walk ID 保持不变。单侧动作的定义与历史组计数分别保存：动作可以确定为单侧，历史次数的口径仍可能是 unknown。
+
+中文采用常见简体译名，并在有歧义时保留英文和器械说明；这些译名不代表唯一行业标准。主要参考：
+
+- [Hevy 动作目录](https://www.hevyapp.com/exercises/)：英文动作、器械和肌群分类。
+- [Hevy 绳索背部动作资料](https://www.hevyapp.com/back-cable-workouts-for-every-level/)：坐姿绳索划船、高位下拉、直臂下拉和面拉的动作区分。
+- [YMCA Pallof Press](https://www.seattleymca.org/blog/how-pallof-press)：帕洛夫推的左右侧执行语义。
+- [训记动作名称索引](https://github.com/Foveluy/Xunji-movements/blob/main/README.md)：中文命名参考；译名由本应用整理，未复制教学内容或媒体。
+
+[完整动作库 JSON](../examples/exercise_library.json) 可用于数据交换。器械、肌群和记录类型是数据分类，不构成训练处方。

@@ -1,3 +1,4 @@
+import {catalog} from './catalog.js';
 export const id = () => crypto.randomUUID();
 export const emptyData = () => Object.fromEntries(['profile', 'exercises', 'plans', 'plan_versions', 'workouts', 'settings'].map(k => [k, []]));
 export function seedData() {
@@ -8,13 +9,7 @@ export function seedData() {
     goals: '',
     notes: ''
   }];
-  data.exercises = [['squat', 'Squat', 'weight_reps', 'bilateral'], ['row', 'Dumbbell Row', 'weight_reps', 'unilateral'], ['plank', 'Plank', 'duration', 'bilateral'], ['pushup', 'Push-up', 'bodyweight_reps', 'bilateral'], ['walk', 'Walk', 'distance_duration', 'bilateral']].map(([id, name, tracking_type, laterality]) => ({
-    id,
-    name,
-    tracking_type,
-    laterality,
-    archived: false
-  }));
+  data.exercises = structuredClone(catalog);
   data.settings = [{
     id: 'settings',
     weight_unit: 'lb',

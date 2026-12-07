@@ -22,4 +22,13 @@ class MigrationTests(unittest.TestCase):
  def test_missing_timezone_is_reported_not_guessed(self):
   with tempfile.TemporaryDirectory() as root:
    path,mapping=self.fixture(root);_,report=hevy.convert(path,mapping,None);self.assertEqual(report['failed'],1)
+ def test_named_timezone_applies_daylight_saving(self):
+  with tempfile.TemporaryDirectory() as root:
+   path,mapping=self.fixture(root)
+   for month,offset in [('01','-05:00'),('07','-04:00')]:
+    source=path.read_text(encoding='utf-8').replace('2026-12-01',f'2026-{month}-01')
+    path.write_text(source,encoding='utf-8')
+    package,report=hevy.convert(path,mapping,None,timezone_name='America/Indiana/Indianapolis')
+    self.assertEqual(report['failed'],0);self.assertTrue(package['data']['workouts'][0]['started_at'].endswith(offset))
+    path,mapping=self.fixture(root)
 if __name__=='__main__':unittest.main()

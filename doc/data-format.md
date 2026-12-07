@@ -47,3 +47,5 @@ python scripts/import_hevy.py /outside/repo/hevy.csv --mapping /outside/repo/map
 转换保留 source.raw、源 ID（有时）、RPE、原顺序和计数不确定性。RPE 不转成 RIR。重复源 ID 或确定性指纹避免同源重复导入；内容冲突交由应用拒绝，不静默覆盖。真实数据迁移仍需要在拿到实际文件后核对总量和特殊记录。
 
 顶层六个实体集合的数组顺序不表达业务顺序，导出时按 ID 稳定排序；训练动作、训练组和计划动作的嵌套数组顺序必须保留。当前计划版本按 created_at 选择，时间相同时按 ID 稳定排序；新版本的 created_at 应晚于上一版本。
+
+动作可选 name_zh、name_en、aliases、equipment、primary_muscles、secondary_muscles 和 record_weight。中英文名称不改变稳定 ID。迁移支持 `--timezone America/Indiana/Indianapolis`，逐日期应用夏令时；`--catalog` 关联公开动作库，`--report` 保存迁移计数。所有原始 CSV 和转换 JSON 放在被 Git 忽略的 data 目录或仓库外。

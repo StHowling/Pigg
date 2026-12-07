@@ -28,6 +28,7 @@ python -m http.server 8080
 
 ## 数据交换
 
+- [中英文动作库](doc/exercise-library.md)
 - [数据格式](doc/data-format.md)
 - [JSON Schema](schemas/data.schema.json)
 - [外部 LLM 工作流程](doc/llm-workflow.md)

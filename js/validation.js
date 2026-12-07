@@ -36,6 +36,7 @@ export function mergeData(current, incoming) {
   for (const name of collections) {
     const records = new Map(current[name].map(record => [record.id, record]));
     for (const record of incoming[name]) {
+      if (name === 'exercises' && records.has(record.id) && Object.entries(record).every(([key,value]) => canonical(records.get(record.id)[key]) === canonical(value))) continue;
       if (records.has(record.id) && canonical(records.get(record.id)) !== canonical(record)) throw new Error(`${name}.${record.id}: 内容冲突，未写入`);
       records.set(record.id, record);
     }

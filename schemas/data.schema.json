@@ -129,6 +129,40 @@
         },
         "archived": {
           "type": "boolean"
+        },
+        "name_en": {
+          "type": "string"
+        },
+        "name_zh": {
+          "type": "string"
+        },
+        "equipment": {
+          "type": "string"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "primary_muscles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "secondary_muscles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "record_weight": {
+          "type": "boolean"
+        },
+        "catalog_version": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

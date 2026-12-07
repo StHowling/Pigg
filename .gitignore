@@ -14,3 +14,6 @@ release/
 doc/PRD_v0.1.md
 doc/Phase_I_Development_Plan.md
 *.log
+
+# Private historical observations and migration results.
+data/
