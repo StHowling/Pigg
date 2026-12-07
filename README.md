@@ -24,7 +24,7 @@ python -m http.server 8080
 
 页面顶部显示版本号和“检查更新”。检测到新版后点击“使用新版本”，应用会等待训练写入完成，再刷新到新版；进行中的训练会先请求确认。编辑中的 JSON 草稿会在当前标签页恢复。重新联网及回到前台时也会检查更新。
 
-每次发布同步修改 updates.js 的 APP_VERSION 与 sw.js 的 CACHE。新版资源全部缓存成功后接管后续请求，当前训练页面由用户决定何时刷新；升级只清理旧应用资源缓存，不删除 IndexedDB。首次从缺少更新入口的旧版升级时，在原浏览器访问 https://sthowling.github.io/Pigg/update.html ，确认顶部显示 v0.1.3 后使用新的更新入口。升级页不缓存，也不删除本地训练数据。
+每次发布同步修改 updates.js 的 APP_VERSION 与 sw.js 的 CACHE。新版资源全部缓存成功后接管后续请求，当前训练页面由用户决定何时刷新；升级只清理旧应用资源缓存，不删除 IndexedDB。首次从缺少更新入口的旧版升级时，在原浏览器访问 https://sthowling.github.io/Pigg/update.html ，确认顶部显示 v0.1.4 后使用新的更新入口。升级页不缓存，也不删除本地训练数据。
 
 目前已在桌面 Chromium 和 WebKit 自动验证关键流程。WebKit 测试不等同于 iPhone 真机验收，后者仍需实际验证安装、Safari 文件下载、主屏幕启动和存储保留。
 
