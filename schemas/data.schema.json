@@ -1,0 +1,456 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lifelog.local/data.schema.json",
+  "title": "LifeLog data package 1.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "type",
+    "data"
+  ],
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "1.0"
+      ]
+    },
+    "type": {
+      "enum": [
+        "plan",
+        "analysis",
+        "backup"
+      ]
+    },
+    "exported_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T.+(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "profile",
+        "exercises",
+        "plans",
+        "plan_versions",
+        "workouts",
+        "settings"
+      ],
+      "properties": {
+        "profile": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/profile"
+          }
+        },
+        "exercises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/exercise"
+          }
+        },
+        "plans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/plan"
+          }
+        },
+        "plan_versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/plan_version"
+          }
+        },
+        "workouts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/workout"
+          }
+        },
+        "settings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/settings"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "required": [
+        "id",
+        "weight_unit"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight_unit": {
+          "enum": [
+            "lb",
+            "kg"
+          ]
+        }
+      }
+    },
+    "exercise": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "tracking_type",
+        "laterality"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tracking_type": {
+          "enum": [
+            "weight_reps",
+            "bodyweight_reps",
+            "duration",
+            "distance_duration"
+          ]
+        },
+        "laterality": {
+          "enum": [
+            "bilateral",
+            "unilateral",
+            "unknown"
+          ]
+        },
+        "archived": {
+          "type": "boolean"
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "archived": {
+          "type": "boolean"
+        }
+      }
+    },
+    "plan_version": {
+      "type": "object",
+      "required": [
+        "id",
+        "plan_id",
+        "name",
+        "exercises",
+        "created_at"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "plan_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exercises": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "exercise_id",
+              "target_sets"
+            ],
+            "properties": {
+              "exercise_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target_sets": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "target_weight": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "target_reps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "target_rir": {
+                "enum": [
+                  null,
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  "5+"
+                ]
+              },
+              "rest_seconds": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "warmup_sets": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "target_duration": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "target_rep_range": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        "created_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.+(?:Z|[+-]\\d{2}:\\d{2})$"
+        }
+      }
+    },
+    "set": {
+      "type": "object",
+      "required": [
+        "id",
+        "set_index",
+        "set_type",
+        "weight",
+        "weight_unit",
+        "reps",
+        "rep_count_mode",
+        "rir",
+        "duration_seconds",
+        "distance_meters",
+        "side",
+        "completed",
+        "completed_at",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "set_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "set_type": {
+          "enum": [
+            "warmup",
+            "working"
+          ]
+        },
+        "weight": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "weight_unit": {
+          "enum": [
+            "lb",
+            "kg"
+          ]
+        },
+        "reps": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "rep_count_mode": {
+          "enum": [
+            "total",
+            "per_side",
+            "unknown"
+          ]
+        },
+        "rir": {
+          "enum": [
+            null,
+            0,
+            1,
+            2,
+            3,
+            4,
+            "5+"
+          ]
+        },
+        "duration_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "distance_meters": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "side": {
+          "enum": [
+            null,
+            "left",
+            "right"
+          ]
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "completed_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "instance": {
+      "type": "object",
+      "required": [
+        "id",
+        "exercise_id",
+        "snapshot",
+        "sets"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exercise_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "snapshot": {
+          "$ref": "#/$defs/exercise"
+        },
+        "sets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/set"
+          }
+        }
+      }
+    },
+    "workout": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "plan_version_id",
+        "started_at",
+        "ended_at",
+        "status",
+        "notes",
+        "exercises"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "plan_version_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.+(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "active",
+            "finished"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        },
+        "exercises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/instance"
+          }
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

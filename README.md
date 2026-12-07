@@ -1,0 +1,48 @@
+# LifeLog
+
+面向个人的训练记录 PWA。原生 JavaScript、IndexedDB、静态托管，无运行依赖、构建步骤、服务器数据库或 LLM API。
+
+## 本地启动
+
+```shell
+python -m http.server 8080
+```
+
+在电脑访问 http://localhost:8080。首页可开始空白训练，也可在数据页导入 [Day A 和 Day B 示例](examples/training_plan.json)。计划页可用 JSON 创建、复制或编辑计划，新保存生成新版本。数据页可编辑 Profile 和动作定义。
+
+训练页支持重量、次数、时长、距离、单侧记录、RIR 快选、热身组、临时增删和排序、取消完成、自动保存和恢复。历史页支持筛选、修正、补录、删除。数据页支持计划导出、分析导出、剪贴板复制、完整备份恢复。
+
+同源只允许一个编辑标签页。查看“已保存”后再关闭页面；写入失败会明确提示。个人数据保留在当前浏览器，不会自动出现在另一个浏览器、设备或主屏幕应用中，跨环境先备份再恢复。
+
+## iPhone Safari
+
+应用必须托管于 HTTPS 静态地址，再通过 Safari 的分享菜单添加到主屏幕。电脑的 localhost 只用于电脑开发，手机上的 localhost 不指向这台电脑。首次联网加载后等待资源缓存，再验证离线启动与训练。
+
+发布时上传 index.html、manifest.json、sw.js、icon.svg、PNG 图标以及 css、js、schemas；建议同时上传 examples 和 doc，便于查阅数据说明。可运行 `python scripts/package_release.py` 生成仅含公开应用资源和文档的 ZIP。生成包不会包含 IndexedDB 数据、测试输出或个人迁移文件。
+
+每次发布修改 sw.js 的 CACHE 版本，防止旧缓存长期保留。Service Worker 不强制刷新活动训练；关闭旧应用窗口后再打开以启用已下载更新。更新不能删除 IndexedDB。
+
+目前已在桌面 Chromium 和 WebKit 自动验证关键流程。WebKit 测试不等同于 iPhone 真机验收，后者仍需实际验证安装、Safari 文件下载、主屏幕启动和存储保留。
+
+## 数据交换
+
+- [数据格式](doc/data-format.md)
+- [JSON Schema](schemas/data.schema.json)
+- [外部 LLM 工作流程](doc/llm-workflow.md)
+- [Hevy 映射模板](examples/hevy-mapping.json)
+- [验收状态](doc/validation-checklist.md)
+
+Hevy 转换使用 Python 标准库，需核对实际文件列名与计数语义。无时区记录必须显式指定历史 offset，跨夏令时文件先按真实日期规范化。所有真实文件、转换结果及备份保存在仓库外。未知 RIR、单侧口径及组完成时间不会推测补全。
+
+## 开发验证
+
+```shell
+node --test tests/*.test.mjs
+python -m unittest discover -s tests -p 'test_*.py'
+```
+
+浏览器流程测试使用开发机上的 Playwright 和相应浏览器，执行 `node tests/browser-smoke.mjs`。测试自建临时本机服务器、使用隔离浏览器上下文，不访问用户日常浏览器数据。通过 `TEST_BROWSER=webkit` 选择 WebKit；如安装位置特殊，可用 `PLAYWRIGHT_EXECUTABLE_PATH` 指定浏览器可执行文件。Playwright 仅用于开发验证，应用无需安装它。
+
+测试覆盖预填与实际值分离、RIR 空值、单侧记录、计划快照、导入冲突和幂等、事务失败回滚、刷新恢复、历史修正、编辑锁、离线启动、完整备份恢复及导入文本转义。
+
+休息计时器和 CSV 导出按开发计划作为可后置 P1。真实 Hevy 迁移、iPhone 真机体验、外部 LLM 使用和至少四次真实训练仍待个人验证。

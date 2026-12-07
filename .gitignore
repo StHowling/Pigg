@@ -1,0 +1,16 @@
+node_modules/
+__pycache__/
+*.pyc
+private/
+backups/
+hevy*.csv
+lifelog-backup*.json
+
+.browser-test/
+test-results/
+release/
+
+# Local planning documents may contain personal profile configuration.
+doc/PRD_v0.1.md
+doc/Phase_I_Development_Plan.md
+*.log

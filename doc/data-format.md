@@ -1,0 +1,49 @@
+# LifeLog 数据格式 1.0
+
+应用通过 UTF-8 JSON 交换数据。完整约束见 [JSON Schema](../schemas/data.schema.json)，可导入计划见 [Day A 和 Day B 示例](../examples/training_plan.json)。Schema 与应用存储独立，后续原生应用可以保留稳定 ID 无损迁移。
+
+## 数据包
+
+顶层字段为 `schema_version: "1.0"`、`type`、可选 `exported_at` 和 `data`。`type` 为 `plan`、`analysis` 或 `backup`。`data` 必须包含六个数组：`profile`、`exercises`、`plans`、`plan_versions`、`workouts`、`settings`。没有内容时使用空数组。每个实体的主键统一为 `id`；引用字段使用 `exercise_id`、`plan_id` 和 `plan_version_id`。
+
+所有 ID 为非空字符串。相同 ID 的相同内容重复导入会跳过；不同内容会提示冲突，整次导入不写入。计划更新新增不可变版本，不能以同 ID 覆盖旧版本。完整恢复仅接受 backup，先提供当前数据备份，再确认替换，失败事务回滚。
+
+## 动作与计划
+
+动作必填 `id`、`name`、`tracking_type` 和 `laterality`。记录类型为 `weight_reps`、`bodyweight_reps`、`duration`、`distance_duration`。侧别为 `bilateral`、`unilateral` 或迁移来源不明时的 `unknown`。可附加 aliases、equipment、primary_muscles、secondary_muscles、notes 和 source。
+
+Plan 保存稳定身份和归档状态。PlanVersion 包含 `id`、`plan_id`、`name`、带时区的 `created_at` 和有序 `exercises` 数组。计划动作包含 `exercise_id`、正整数 `target_sets`，可附加 `warmup_sets`、`target_weight`、`weight_unit`、`target_reps`、`target_rep_range: [min,max]`、`target_rir`、`target_duration`、`rest_seconds` 和 notes。指定目标重量时必须指定 lb 或 kg。数组顺序即计划动作顺序。
+
+重量和明确的目标次数优先预填，其次采用最近一次已结束训练中同动作、类型、单侧口径及单位兼容的已完成组。按热身/工作组分别匹配序号。次数范围只作参考，不推测具体次数；目标和上次 RIR 不作为本次实际 RIR。
+
+## 训练和组
+
+Workout 包含 `id`、`name`、`plan_version_id`（空白训练为 null）、带时区的 `started_at`、`ended_at`、`status`、`notes` 和有序 `exercises`。status 为 active 或 finished；同时仅允许一个 active。训练动作保存自身 id、exercise_id、snapshot、target、skipped 和 sets。snapshot 固定记录时的动作语义，修改动作库不重解释历史。
+
+Set 必填字段见 Schema。重量单位为 lb 或 kg。未知观测使用 null，不能用 0 代替。RIR 只允许整数 0–4、字符串 `"5+"` 或 null。`rep_count_mode` 为 total、per_side 或 unknown，side 为 left、right 或 null。单侧同值默认只记录一次每侧表现，不将次数乘二；分侧记录使用独立组及 side。
+
+组类型仅 warmup 和 working。预填组 completed=false、completed_at=null。确认完成后生成带时区完成时间；未完成组保留草稿但不计入实际结果。取消完成清除时间。历史来源没有组级完成时间时，允许 completed=true 且 completed_at=null，但必须带 `source.completion_time_unknown=true`，不能用训练结束时间推测。
+
+时长单位为秒，距离单位为米。非负重动作重量允许为空。练习完成检查依类型要求重量与次数、次数、时长或距离与时长。原始导入记录允许缺失观测；来源异常值留在 source.raw，规范字段不能伪造。
+
+## 导出与恢复
+
+Analysis 导出按所选日期包含已结束训练、有关动作、原始计划版本及 Profile，保留缺失值、草稿完成标记和来源。日期筛选按记录自身时间戳的日期部分，包含起止日。Plan 导出包含计划、版本和有关动作。Backup 包含全部数据，包括未完成训练和设置。
+
+导出下载不等于文件已永久保存。备份时间表示发起导出的时间。应用打开时超过七天提醒备份。真实资料、CSV、转换结果及备份应保存在仓库外。
+
+## Hevy 转换
+
+`scripts/import_hevy.py` 只读取本地文件。先审查真实表头并修改 [映射示例](../examples/hevy-mapping.json)，该文件仅说明映射语法，不代表特定 Hevy 版本的实际表头。
+
+映射值支持列名、`{"constant":"lb"}`、`{"column":"Distance km","scale":1000}` 和 `{"column":"Set type","values":{"normal":"working"}}`。明确单位、类型和时区后执行：
+
+```shell
+python scripts/import_hevy.py /outside/repo/hevy.csv --mapping /outside/repo/mapping.json --timezone-offset=-05:00 --output /outside/repo/converted.json
+```
+
+无时区日期要求显式 offset；跨夏令时的历史文件应先按每条记录的真实时区规范化为 ISO 8601，不能为整份文件随意指定一个 offset。非 ISO 日期可使用 `--date-format`。输出统计的粒度为 CSV 数据行；有失败行时退出码为 1，且不生成部分数据包。
+
+转换保留 source.raw、源 ID（有时）、RPE、原顺序和计数不确定性。RPE 不转成 RIR。重复源 ID 或确定性指纹避免同源重复导入；内容冲突交由应用拒绝，不静默覆盖。真实数据迁移仍需要在拿到实际文件后核对总量和特殊记录。
+
+顶层六个实体集合的数组顺序不表达业务顺序，导出时按 ID 稳定排序；训练动作、训练组和计划动作的嵌套数组顺序必须保留。当前计划版本按 created_at 选择，时间相同时按 ID 稳定排序；新版本的 created_at 应晚于上一版本。

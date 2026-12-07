@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "type": "plan",
+  "data": {
+    "profile": [],
+    "exercises": [
+      {
+        "id": "squat",
+        "name": "Squat",
+        "tracking_type": "weight_reps",
+        "laterality": "bilateral",
+        "archived": false
+      },
+      {
+        "id": "row",
+        "name": "Dumbbell Row",
+        "tracking_type": "weight_reps",
+        "laterality": "unilateral",
+        "archived": false
+      }
+    ],
+    "plans": [
+      {
+        "id": "day-a",
+        "archived": false
+      },
+      {
+        "id": "day-b",
+        "archived": false
+      }
+    ],
+    "plan_versions": [
+      {
+        "id": "day-a-v1",
+        "plan_id": "day-a",
+        "name": "Day A",
+        "exercises": [
+          {
+            "exercise_id": "squat",
+            "target_sets": 3,
+            "target_rep_range": [
+              6,
+              10
+            ],
+            "target_rir": 2,
+            "rest_seconds": 120
+          }
+        ],
+        "created_at": "2026-12-01T00:00:00Z"
+      },
+      {
+        "id": "day-b-v1",
+        "plan_id": "day-b",
+        "name": "Day B",
+        "exercises": [
+          {
+            "exercise_id": "row",
+            "target_sets": 3,
+            "target_rep_range": [
+              6,
+              10
+            ],
+            "target_rir": 2,
+            "rest_seconds": 120
+          }
+        ],
+        "created_at": "2026-12-01T00:00:00Z"
+      }
+    ],
+    "workouts": [],
+    "settings": []
+  }
+}

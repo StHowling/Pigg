@@ -1,0 +1,13 @@
+{
+  "name": "Workout name",
+  "started_at": "Start",
+  "ended_at": "End",
+  "exercise": "Exercise name",
+  "weight": "Weight",
+  "weight_unit": {"constant": "lb"},
+  "reps": "Reps",
+  "duration_seconds": "Duration seconds",
+  "distance_meters": {"column": "Distance km", "scale": 1000},
+  "rpe": "RPE",
+  "set_type": {"column": "Set type", "values": {"normal": "working", "warmup": "warmup"}}
+}

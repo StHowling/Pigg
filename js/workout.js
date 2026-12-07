@@ -1,0 +1,103 @@
+export const id = () => crypto.randomUUID();
+export const emptyData = () => Object.fromEntries(['profile', 'exercises', 'plans', 'plan_versions', 'workouts', 'settings'].map(k => [k, []]));
+export function seedData() {
+  const data = emptyData();
+  data.profile = [{
+    id: 'profile',
+    weight_unit: 'lb',
+    goals: '',
+    notes: ''
+  }];
+  data.exercises = [['squat', 'Squat', 'weight_reps', 'bilateral'], ['row', 'Dumbbell Row', 'weight_reps', 'unilateral'], ['plank', 'Plank', 'duration', 'bilateral'], ['pushup', 'Push-up', 'bodyweight_reps', 'bilateral'], ['walk', 'Walk', 'distance_duration', 'bilateral']].map(([id, name, tracking_type, laterality]) => ({
+    id,
+    name,
+    tracking_type,
+    laterality,
+    archived: false
+  }));
+  data.settings = [{
+    id: 'settings',
+    weight_unit: 'lb',
+    last_backup_at: null
+  }];
+  return data;
+}
+export function makeSet(index, type = 'working') {
+  return {
+    id: id(),
+    set_index: index,
+    set_type: type,
+    weight: null,
+    weight_unit: 'lb',
+    reps: null,
+    rep_count_mode: 'total',
+    rir: null,
+    duration_seconds: null,
+    distance_meters: null,
+    side: null,
+    completed: false,
+    completed_at: null,
+    notes: null
+  };
+}
+export function startWorkout(data, versionId = null) {
+  const version = data.plan_versions.find(v => v.id === versionId);
+  const workout = {
+    id: id(),
+    name: version?.name || '空白训练',
+    plan_version_id: versionId,
+    started_at: new Date().toISOString(),
+    ended_at: null,
+    status: 'active',
+    notes: '',
+    exercises: []
+  };
+  for (const planned of version?.exercises || []) {
+    const ex = data.exercises.find(e => e.id === planned.exercise_id);
+    const instance = makeInstance(ex, planned.target_sets, planned.weight_unit || data.profile[0]?.weight_unit || 'lb');
+    if (planned.warmup_sets) instance.sets.unshift(...Array.from({
+      length: planned.warmup_sets
+    }, (_, i) => ({
+      ...makeSet(i, 'warmup'),
+      weight_unit: data.profile[0]?.weight_unit || 'lb',
+      rep_count_mode: ex.laterality === 'unilateral' ? 'per_side' : 'total'
+    })));
+    instance.sets.forEach((s, i) => s.set_index = i);
+    instance.target = structuredClone(planned);
+    const last = data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)).flatMap(w => w.exercises).find(e => e.exercise_id === ex.id && e.snapshot.tracking_type === ex.tracking_type && e.snapshot.laterality === ex.laterality);
+    instance.sets.forEach((s, i) => {
+      const index = instance.sets.slice(0, i).filter(x => x.set_type === s.set_type).length;
+      const prior = last?.sets.filter(x => x.completed && x.set_type === s.set_type && x.rep_count_mode === s.rep_count_mode && x.side === s.side)[index];
+      s.weight = (s.set_type === 'working' ? planned.target_weight : null) ?? (prior?.weight_unit === s.weight_unit ? prior.weight : null) ?? null;
+      s.reps = (s.set_type === 'working' ? planned.target_reps : null) ?? prior?.reps ?? null;
+      s.last = prior ? structuredClone(prior) : null;
+    });
+    workout.exercises.push(instance);
+  }
+  return workout;
+}
+export function makeInstance(ex, count = 1, unit = 'lb') {
+  return {
+    id: id(),
+    exercise_id: ex.id,
+    snapshot: structuredClone(ex),
+    target: null,
+    skipped: false,
+    sets: Array.from({
+      length: count
+    }, (_, i) => ({
+      ...makeSet(i),
+      weight_unit: unit,
+      rep_count_mode: ex.laterality === 'unilateral' ? 'per_side' : 'total'
+    }))
+  };
+}
+export function completionErrors(instance, set) {
+  const type = instance.snapshot.tracking_type;
+  const errors = [];
+  if (type === 'weight_reps' && (set.weight === null || set.weight < 0)) errors.push('请输入有效重量');
+  if (['weight_reps', 'bodyweight_reps'].includes(type) && (!Number.isInteger(set.reps) || set.reps < 1)) errors.push('请输入正整数次数');
+  if (['duration', 'distance_duration'].includes(type) && !(set.duration_seconds > 0)) errors.push('请输入持续秒数');
+  if (type === 'distance_duration' && !(set.distance_meters > 0)) errors.push('请输入距离');
+  return errors;
+}
