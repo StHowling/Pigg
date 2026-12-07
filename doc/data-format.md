@@ -14,7 +14,7 @@
 
 Plan 保存稳定身份和归档状态。PlanVersion 包含 `id`、`plan_id`、`name`、带时区的 `created_at` 和有序 `exercises` 数组。计划动作包含 `exercise_id`、正整数 `target_sets`，可附加 `warmup_sets`、`target_weight`、`weight_unit`、`target_reps`、`target_rep_range: [min,max]`、`target_rir`、`target_duration`、`rest_seconds` 和 notes。指定目标重量时必须指定 lb 或 kg。数组顺序即计划动作顺序。
 
-重量和明确的目标次数优先预填，其次采用最近一次已结束训练中同动作、类型、单侧口径及单位兼容的已完成组。按热身/工作组分别匹配序号。次数范围只作参考，不推测具体次数；目标和上次 RIR 不作为本次实际 RIR。
+按计划开始训练时，用户选择“继承上次表现”或“使用计划目标”，也可取消开始。继承模式逐字段优先使用最近一次有已完成组的同动作训练表现，缺失或不兼容时回退到计划目标；计划模式保持目标优先、历史补缺。热身组与工作组分别匹配序号，重量只复用相同单位的数值。单侧未知计数不自动继承；双侧来源标记未知时可复制原始次数作为未完成草稿，不转换原始记录。次数范围只作参考，不推测具体次数。时长和距离可复用兼容历史值；RIR 不作为本次实际值继承。选择只影响本次 Workout，不修改 PlanVersion；可选 prefill_mode 为 history_first 或 plan_first。
 
 ## 训练和组
 

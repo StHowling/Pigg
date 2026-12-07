@@ -471,6 +471,12 @@
           "items": {
             "$ref": "#/$defs/instance"
           }
+        },
+        "prefill_mode": {
+          "enum": [
+            "history_first",
+            "plan_first"
+          ]
         }
       }
     },

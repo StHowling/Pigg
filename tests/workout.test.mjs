@@ -90,3 +90,16 @@ test('plan changes and warmups do not alter previous workouts', () => {
   assert.equal(w.exercises[0].target.target_weight, 90);
   assert.equal(w.plan_version_id, 'v1');
 });
+test('history-first overrides plan values without mutating plan or completing sets',()=>{
+ const d=seedData();const v={id:'v',plan_id:'p',created_at:'2026-12-01T00:00:00Z',name:'Day',exercises:[{exercise_id:'squat',target_sets:2,target_weight:90,weight_unit:'lb',target_reps:8,target_rir:2}]};d.plans.push({id:'p'});d.plan_versions.push(v);
+ const old=startWorkout(d,'v');old.status='finished';old.ended_at=old.started_at;old.exercises[0].sets.forEach((s,i)=>Object.assign(s,{weight:110+i*5,reps:12-i,rir:1,completed:true,completed_at:old.started_at}));d.workouts.push(old);
+ const original=structuredClone(v),history=startWorkout(d,'v',{inheritHistory:true}),plan=startWorkout(d,'v',{inheritHistory:false});
+ assert.equal(history.prefill_mode,'history_first');assert.equal(history.exercises[0].sets[0].weight,110);assert.equal(history.exercises[0].sets[1].reps,11);assert.equal(plan.exercises[0].sets[0].weight,90);assert.equal(plan.exercises[0].sets[0].reps,8);assert.deepEqual(v,original);
+ for(const s of history.exercises[0].sets){assert.equal(s.completed,false);assert.equal(s.completed_at,null);assert.equal(s.rir,null);}assert.equal(history.exercises[0].target.target_weight,90);
+});
+test('history-first falls back per field and does not mix units or unknown unilateral counts',()=>{
+ const d=seedData();d.plans.push({id:'p'});d.plan_versions.push({id:'v',plan_id:'p',created_at:'2026-12-01T00:00:00Z',name:'Day',exercises:[{exercise_id:'row',target_sets:1,target_weight:25,weight_unit:'lb',target_reps:10}]});
+ const old=startWorkout(d,'v');old.status='finished';old.ended_at=old.started_at;Object.assign(old.exercises[0].sets[0],{weight:40,weight_unit:'kg',reps:12,completed:true,completed_at:old.started_at});d.workouts.push(old);
+ let s=startWorkout(d,'v',{inheritHistory:true}).exercises[0].sets[0];assert.equal(s.weight,25);assert.equal(s.reps,12);
+ old.exercises[0].sets[0].rep_count_mode='unknown';s=startWorkout(d,'v',{inheritHistory:true}).exercises[0].sets[0];assert.equal(s.weight,25);assert.equal(s.reps,10);
+});

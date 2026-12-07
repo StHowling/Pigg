@@ -204,6 +204,7 @@ try {
     name: 'Day A',
     exact: true
   }).click();
+  await page.getByRole('button',{name:'继承上次表现',exact:true}).click();
   await page.locator('legend').first().waitFor();
   await context.setOffline(false);
   // Download and restore a full backup including an active workout.
@@ -275,6 +276,16 @@ try {
   await page.getByRole('button',{name:'校验并保存计划',exact:true}).click();await page.getByRole('heading',{name:'Uploaded single plan',exact:true}).waitFor();
   const beforeInvalid=await snapshot();await page.locator('#plan-file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{bad json')});await page.waitForFunction(()=>document.querySelector('#plan-json').value==='{bad json');await page.getByRole('button',{name:'校验并保存计划',exact:true}).click();await page.getByRole('alert').filter({hasText:/JSON|property/i}).waitFor();assert.deepEqual(await snapshot(),beforeInvalid);
   console.log('PASS: plan file upload, single object, exchange package, invalid file preservation');
+  // Make a known prior performance, then choose both prefill modes through the UI.
+  await page.getByRole('link',{name:'首页',exact:true}).click();await page.getByRole('button',{name:/恢复/}).click();
+  await page.locator('[data-field="weight"]').first().fill('200');await page.locator('[data-field="reps"]').first().fill('10');await page.getByRole('button',{name:'确认完成',exact:true}).first().click();await page.getByText('✓ 已完成',{exact:false}).first().waitFor();await page.getByRole('button',{name:'结束训练',exact:true}).click();await page.getByRole('heading',{name:'训练历史',exact:true}).waitFor();
+  await page.getByRole('link',{name:'计划',exact:true}).click();await page.locator('article').filter({has:page.getByRole('heading',{name:'Day A',exact:true})}).getByRole('button',{name:'编辑',exact:true}).click();
+  const revised=JSON.parse(await page.locator('#plan-json').inputValue());Object.assign(revised.exercises[0],{target_weight:90,weight_unit:'lb',target_reps:8});await page.locator('#plan-json').fill(JSON.stringify(revised));await page.getByRole('button',{name:'校验并保存计划',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#plan-json').value==='');
+  await page.getByRole('link',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'Day A',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();assert.equal((await snapshot()).workouts.filter(w=>w.status==='active').length,0);
+  await page.getByRole('button',{name:'Day A',exact:true}).click();await page.getByRole('button',{name:'使用计划目标',exact:true}).click();await page.locator('legend').first().waitFor();assert.equal(await page.locator('[data-field="weight"]').first().inputValue(),'90');assert.equal(await page.locator('[data-field="reps"]').first().inputValue(),'8');
+  await page.getByRole('button',{name:'结束训练',exact:true}).click();await page.getByRole('heading',{name:'训练历史',exact:true}).waitFor();await page.getByRole('link',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'Day A',exact:true}).click();await page.getByRole('button',{name:'继承上次表现',exact:true}).click();await page.locator('legend').first().waitFor();assert.equal(await page.locator('[data-field="weight"]').first().inputValue(),'200');assert.equal(await page.locator('[data-field="reps"]').first().inputValue(),'10');assert.equal(await page.getByRole('button',{name:'未知',exact:true}).first().getAttribute('aria-pressed'),'true');
+  console.log('PASS: start choice, cancel without creation, plan priority, history priority, unchanged actual RIR');
+
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('PASS: recording, refresh recovery, history, mobile width, plan import/idempotency, transaction rollback, editor lock, offline plan start, backup/restore equality, malformed JSON preservation');
   await context.close();

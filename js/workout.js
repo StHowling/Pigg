@@ -35,12 +35,13 @@ export function makeSet(index, type = 'working') {
     notes: null
   };
 }
-export function startWorkout(data, versionId = null) {
+export function startWorkout(data, versionId = null, {inheritHistory = false} = {}) {
   const version = data.plan_versions.find(v => v.id === versionId);
   const workout = {
     id: id(),
     name: version?.name || '空白训练',
     plan_version_id: versionId,
+    prefill_mode: inheritHistory ? 'history_first' : 'plan_first',
     started_at: new Date().toISOString(),
     ended_at: null,
     status: 'active',
@@ -59,12 +60,18 @@ export function startWorkout(data, versionId = null) {
     })));
     instance.sets.forEach((s, i) => s.set_index = i);
     instance.target = structuredClone(planned);
-    const last = data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)).flatMap(w => w.exercises).find(e => e.exercise_id === ex.id && e.snapshot.tracking_type === ex.tracking_type && e.snapshot.laterality === ex.laterality);
+    const last = data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)).flatMap(w => w.exercises).find(e => e.exercise_id === ex.id && e.snapshot.tracking_type === ex.tracking_type && e.snapshot.laterality === ex.laterality && e.sets.some(s => s.completed));
     instance.sets.forEach((s, i) => {
       const index = instance.sets.slice(0, i).filter(x => x.set_type === s.set_type).length;
-      const prior = last?.sets.filter(x => x.completed && x.set_type === s.set_type && x.rep_count_mode === s.rep_count_mode && x.side === s.side)[index];
-      s.weight = (s.set_type === 'working' ? planned.target_weight : null) ?? (prior?.weight_unit === s.weight_unit ? prior.weight : null) ?? null;
-      s.reps = (s.set_type === 'working' ? planned.target_reps : null) ?? prior?.reps ?? null;
+      const prior = last?.sets.filter(x => x.completed && x.set_type === s.set_type && (x.rep_count_mode === s.rep_count_mode || (ex.laterality === 'bilateral' && x.rep_count_mode === 'unknown')) && x.side === s.side)[index];
+      const planWeight = s.set_type === 'working' ? planned.target_weight : null;
+      const planReps = s.set_type === 'working' ? planned.target_reps : null;
+      const planDuration = s.set_type === 'working' ? planned.target_duration : null;
+      const historicalWeight = prior?.weight_unit === s.weight_unit ? prior.weight : null;
+      s.weight = inheritHistory ? historicalWeight ?? planWeight ?? null : planWeight ?? historicalWeight ?? null;
+      s.reps = inheritHistory ? prior?.reps ?? planReps ?? null : planReps ?? prior?.reps ?? null;
+      s.duration_seconds = inheritHistory ? prior?.duration_seconds ?? planDuration ?? null : planDuration ?? prior?.duration_seconds ?? null;
+      s.distance_meters = prior?.distance_meters ?? null;
       s.last = prior ? structuredClone(prior) : null;
     });
     workout.exercises.push(instance);
