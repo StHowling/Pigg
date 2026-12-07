@@ -45,7 +45,7 @@ try {
     page = await context.newPage(),
     errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.goto(process.env.TEST_BASE_URL || `http://127.0.0.1:${server.address().port}`);
   await page.getByRole('button', {
     name: '空白训练',
     exact: true

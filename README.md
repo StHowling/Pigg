@@ -1,5 +1,7 @@
 # LifeLog
 
+在线预览：https://sthowling.github.io/Pigg/ 。iPhone 请使用 Safari 打开，再通过分享菜单添加到主屏幕。
+
 面向个人的训练记录 PWA。原生 JavaScript、IndexedDB、静态托管，无运行依赖、构建步骤、服务器数据库或 LLM API。
 
 ## 本地启动
@@ -40,6 +42,8 @@ Hevy 转换使用 Python 标准库，需核对实际文件列名与计数语义�
 node --test tests/*.test.mjs
 python -m unittest discover -s tests -p 'test_*.py'
 ```
+
+可设置 `TEST_BASE_URL` 对已部署的 HTTPS 地址执行同一隔离测试。
 
 浏览器流程测试使用开发机上的 Playwright 和相应浏览器，执行 `node tests/browser-smoke.mjs`。测试自建临时本机服务器、使用隔离浏览器上下文，不访问用户日常浏览器数据。通过 `TEST_BROWSER=webkit` 选择 WebKit；如安装位置特殊，可用 `PLAYWRIGHT_EXECUTABLE_PATH` 指定浏览器可执行文件。Playwright 仅用于开发验证，应用无需安装它。
 
