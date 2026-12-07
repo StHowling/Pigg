@@ -77,3 +77,6 @@ AppSettings 可保存 rest_auto_start（默认 true）、rest_default_seconds（
 - 完成确认时间线按 completed_at 排序，未知时间单独列出，时间相同不推测顺序。计划动作顺序保留在 PlanVersion，Workout.exercises 是可编辑列表顺序，时间戳仅代表确认时间，不是动作开始或真实执行顺序。
 - 历史动作归属修正只接受记录类型、侧别、负重字段及活动分类兼容的动作；保留全部 Set、原始计划引用和 target。`exercise_corrections` 记录原动作 ID、快照与修正时间；此前 `last` 仅是原动作参考，不能当作新动作的可比历史。
 - 完整和精简分析包均提供顶层 `analysis_metadata`，包含每场训练分类统计、确认时间线（known/unknown），不修改 `data` 中的观测或计划。完整分析仍可按旧规则导入。精简分析包 `analysis_metadata.compact=true` 只供分析，不允许导入/恢复；其副本移除 `last.last`、`last.source.raw`，保留 immediate prior 的观测字段、来源信息及可用原始日期/名称（`last.source.workout_context_raw`）。实际组的 `source.raw` 和完整备份不变。新训练预填只保存直接上一组参考，不递归复制旧 last。
+
+## 器械占用替代（v0.1.12）
+Workout 中的 ExerciseInstance 可选 `substitution`，包含 `scope`（session 或 plan）、`reason`（equipment_unavailable）、原计划投影 `plan_exercise_id`、`plan_snapshot`、`plan_target`、`plan_sets` 以及按选择顺序保存的 `events`（from_exercise_id、to_exercise_id、selected_at、scope）。实际 `exercise_id`、snapshot、target、sets 始终记录真实替代动作，不改原 PlanVersion。推荐基于静态同组集合。临时替代在普通编排比较/同步中投影为原动作和原组结构，不把替代专用组数、重量或跳过状态写回计划；原位置仍可重排。永久替代需独立确认，仅在当前计划版本未发生外部更新且原动作身份唯一时创建只修改该位置的新版本；其他临时改动仍单独处理。原器械的重量不转移，替代动作可继承自身历史；跨记录类型或侧别的次数/时间目标不转移。当前仅支持无已完成组且无分侧组的整体替代；保留已完成动作并另加新动作可处理中途占用。分析导出保留替代事件及相关动作定义。

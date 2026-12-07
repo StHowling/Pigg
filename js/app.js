@@ -3,7 +3,8 @@ import {activityType, workoutCounts, pendingConfirmations, completionSequence, r
 import {timerAfterSetChange,restTimerIsLinked,validRestSeconds,DEFAULT_REST_SECONDS} from './rest-timer.js';
 import {chooseAction} from './dialogs.js';
 import {chooseExercise, matchesExercise, filterOptions, equipmentLabel, muscleLabel} from './exercises.js';
-import {hasPlanChanges, shouldAskPlanUpdate, workoutStructure, planVersionFromWorkout} from './workout-plan.js';
+import {hasPlanChanges, shouldAskPlanUpdate, workoutStructure, originalStructure, planVersionFromWorkout} from './workout-plan.js';
+import {alternativesFor,canSubstitute,makeSubstitute,substitutionPlanSlot,permanentSubstitutionVersion} from './substitutions.js';
 import {setupUpdates} from './updates.js';
 import {catalog, exerciseLabel} from './catalog.js';
 import { openDatabase, readAll, commitChanges } from './db.js';
@@ -87,7 +88,7 @@ function render() {
       location.hash = 'home';
       return;
     }
-    view.innerHTML = `<h1>${esc(w.name)}</h1>${planUpdateNotice(w)}${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>${esc(workoutSummary(w))}${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>${button('保存训练时间', 'save-times')}` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${completionTimeline(w)}${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${e.snapshot.laterality === 'unilateral' ? (e.sets.some(s => s.rep_count_mode === 'unknown') ? '单侧动作 · 历史计数口径未知' : '每侧记录') : e.snapshot.laterality === 'unknown' ? '原始侧别未知' : '双侧'} · ${esc(e.snapshot.tracking_type)} · ${esc(activityTypeLabel(e.snapshot))}</p>${e.target ? `<p>${e.target.exercise_id && e.target.exercise_id!==e.exercise_id?'原计划目标':'目标'}：${e.target.target_sets} 组 · RIR ${esc(e.target.target_rir ?? '未知')} · ${esc(JSON.stringify(e.target.target_rep_range ?? ''))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('下移', 'move-ex-down', `data-e="${ei}"`)}${button('在此后添加动作', 'insert-ex', `data-e="${ei}"`)}${button('替换动作', 'replace-ex', `data-e="${ei}"`)}${w.status==='finished'?button('修正动作归属（保留组）','correct-ex',`data-e="${ei}"`):''}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish')+button('放弃本次录入','discard')+(hasPlanChanges(data,w)?button('按本次编排更新计划','sync-plan'):'') : button('返回历史', 'history')} `;
+    view.innerHTML = `<h1>${esc(w.name)}</h1>${planUpdateNotice(w)}${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>${esc(workoutSummary(w))}${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>${button('保存训练时间', 'save-times')}` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${completionTimeline(w)}${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${e.snapshot.laterality === 'unilateral' ? (e.sets.some(s => s.rep_count_mode === 'unknown') ? '单侧动作 · 历史计数口径未知' : '每侧记录') : e.snapshot.laterality === 'unknown' ? '原始侧别未知' : '双侧'} · ${esc(e.snapshot.tracking_type)} · ${esc(activityTypeLabel(e.snapshot))}</p>${e.substitution?`<p class="notice">器械替代 · ${e.substitution.scope==='session'?'仅本次训练':'已单独更新计划'} · 原动作 ${esc(exerciseLabel(e.substitution.plan_snapshot))}</p>`:''}${w.status==='active'&&!e.skipped&&!e.sets.some(s=>s.completed)&&alternativesFor(e.snapshot,data.exercises).length?button('器械占用 · 推荐替代','suggest-ex',`data-e="${ei}"`):''}${e.target ? `<p>${e.target.exercise_id && e.target.exercise_id!==e.exercise_id?'原计划目标':'目标'}：${e.target.target_sets} 组 · RIR ${esc(e.target.target_rir ?? '未知')} · ${esc(JSON.stringify(e.target.target_rep_range ?? ''))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('下移', 'move-ex-down', `data-e="${ei}"`)}${button('在此后添加动作', 'insert-ex', `data-e="${ei}"`)}${button('替换动作', 'replace-ex', `data-e="${ei}"`)}${w.status==='finished'?button('修正动作归属（保留组）','correct-ex',`data-e="${ei}"`):''}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish')+button('放弃本次录入','discard')+(hasPlanChanges(data,w)?button('按本次编排更新计划','sync-plan'):'') : button('返回历史', 'history')} `;
   } else if (page === 'history') {
     view.innerHTML = `<h1>训练历史</h1>${button('补录训练', 'backfill')}<div class="range"><label>开始日期<input id="from" type="date"></label><label>结束日期<input id="to" type="date"></label></div><label>计划<select id="filter-plan"><option value="">全部</option>${data.plans.map(p => `<option value="${esc(p.id)}">${esc(data.plan_versions.find(v => v.plan_id === p.id)?.name || p.id)}</option>`).join('')}</select></label><label>动作<select id="filter-ex"><option value="">全部</option>${data.exercises.map(e => `<option value="${esc(e.id)}">${esc(exerciseLabel(e))}</option>`).join('')}</select></label>${button('筛选', 'filter')}<div id="history-list">${historyList(data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)))}</div>`;
   } else {
@@ -305,6 +306,32 @@ view.addEventListener('click', async event => {
     } else if (action === 'move-ex-down') {
       if(ei<w.exercises.length-1)[w.exercises[ei],w.exercises[ei+1]]=[w.exercises[ei+1],w.exercises[ei]];
       await save();render();
+    } else if (action === 'suggest-ex') {
+      if(w.status!=='active'||!canSubstitute(ex))throw new Error('仅支持尚未完成组、未分侧记录的动作；已完成组请保留，再添加替代动作');
+      const candidates=alternativesFor(ex.snapshot,data.exercises);
+      if(!candidates.length)throw new Error('暂无预编译替代动作，请使用普通替换或调整顺序');
+      const selectedId=await chooseAction({id:'substitute-options',title:'器械占用 · 推荐替代',message:'选择可以使用的器械。动作目的相近，但重量和难度不等价；不同器械的重量不会继承。',choices:[...candidates.map(({exercise,group})=>({value:exercise.id,label:exerciseLabel(exercise)+' · '+equipmentLabel(exercise)+' · '+group})),{value:null,label:'取消'}]});
+      if(!selectedId)return;
+      const dest=data.exercises.find(e=>e.id===selectedId&&!e.archived);
+      if(!dest||!canSubstitute(ex))throw new Error('动作状态已改变，请重新选择');
+      const slot=substitutionPlanSlot(data,w,ex);
+      const scope=await chooseAction({id:'substitute-scope',title:'替代范围',message:exerciseLabel(ex.snapshot)+' → '+exerciseLabel(dest)+'。'+(slot?'默认仅替代本次训练，不修改计划。若设为今后默认，只更新原计划的该动作，不保存其他临时编排。':'当前无明确可更新的计划动作，仅可替代本次训练。')+'\\n原器械的预填值不会转移；使用替代动作自己的历史数据或空值。',choices:[{value:'session',label:'仅本次替代'},...(slot?[{value:'plan',label:'同时设为今后默认动作'}]:[]),{value:null,label:'取消'}]});
+      if(!scope)return;
+      const replacement=makeSubstitute(data,ex,dest,{scope});
+      let version=null;
+      if(scope==='plan'){
+        version=permanentSubstitutionVersion(data,w,ex,dest);
+        const next=structuredClone(data);next.plan_versions.push(version);
+        const errors=[...validateSchema(packageData('backup',next),schema),...businessErrors(next)];
+        if(errors.length)throw new Error(errors.join('；'));
+      }
+      w.exercises[ei]=replacement;
+      if(version){
+        data.plan_versions.push(version);
+        w.plan_sync_version_id=version.id;
+        w.plan_sync_structure=originalStructure(version);
+      }
+      await save();render();
     } else if (action === 'correct-ex') {
       if(w.status!=='finished')throw new Error('只能在历史训练中修正动作归属');
       const choice=await chooseExercise(data.exercises,w.exercises,{position:ei,replace:true});
@@ -475,7 +502,7 @@ view.addEventListener('click', async event => {
         selected.plan_versions = selected.plan_versions.filter(v => versionIds.has(v.id));
         const planIds = new Set(selected.plan_versions.map(v => v.plan_id));
         selected.plans = selected.plans.filter(p => planIds.has(p.id));
-        const exerciseIds = new Set([...selected.workouts.flatMap(w => w.exercises.map(e => e.exercise_id)), ...selected.plan_versions.flatMap(v => v.exercises.map(e => e.exercise_id))]);
+        const exerciseIds = new Set([...selected.workouts.flatMap(w => w.exercises.flatMap(e => [e.exercise_id,e.substitution?.plan_exercise_id,...(e.substitution?.events||[]).flatMap(x=>[x.from_exercise_id,x.to_exercise_id])].filter(Boolean))), ...selected.plan_versions.flatMap(v => v.exercises.map(e => e.exercise_id))]);
         selected.exercises = selected.exercises.filter(e => exerciseIds.has(e.id));
       }
       if (action === 'plans-export') {
@@ -593,7 +620,7 @@ async function reviewPlanUpdate(workout){
  const base=data.plan_versions.find(v=>v.id===workout.plan_version_id),latest=currentVersion(base.plan_id);
  const summary=version.exercises.map((e,i)=>`${i+1}. ${exerciseLabel(data.exercises.find(x=>x.id===e.exercise_id))}：${e.target_sets} 个工作组、${e.warmup_sets||0} 个热身组`).join('\n');
  const warning=latest.id!==(workout.plan_sync_version_id||base.id)?'\n该计划已有更新版本，本次将另存为最新版本，既有版本继续保留。':'';
- const choice=await chooseAction({id:'plan-update-options',title:'确认更新训练计划',message:'按本次动作顺序和组数创建计划新版本，跳过的动作不进入新计划。已有动作保留原目标；新动作不推测目标重量、次数或 RIR。当前训练仍关联原始版本。'+warning+'\n\n'+summary,choices:[{value:'save',label:'保存计划新版本'},{value:null,label:'返回训练'}]});
+ const choice=await chooseAction({id:'plan-update-options',title:'确认更新训练计划',message:'按本次动作顺序和组数创建计划新版本，跳过的普通动作不进入新计划。仅本次替代的动作仍采用原计划动作及组数，不会成为默认动作。已有动作保留原目标；新动作不推测目标重量、次数或 RIR。当前训练仍关联原始版本。'+warning+'\n\n'+summary,choices:[{value:'save',label:'保存计划新版本'},{value:null,label:'返回训练'}]});
  if(!choice)return null;
  const next=structuredClone(data);next.plan_versions.push(version);
  const errors=[...validateSchema(packageData('backup',next),schema),...businessErrors(next)];if(errors.length)throw new Error(errors.join('\n'));
