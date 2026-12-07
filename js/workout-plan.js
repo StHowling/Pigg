@@ -1,4 +1,5 @@
 import { id } from './workout.js';
+import {planProjection} from './substitutions.js';
 function setCount(instance, type) {
   const sets = instance.sets.filter(s => s.set_type === type);
   if (!sets.some(s => s.side)) return sets.length;
@@ -9,7 +10,7 @@ function setCount(instance, type) {
   return left;
 }
 export function workoutStructure(workout) {
-  return JSON.stringify(workout.exercises.filter(e => !e.skipped).map(e => ({
+  return JSON.stringify(workout.exercises.map(planProjection).filter(e => !e.skipped).map(e => ({
     exercise_id: e.exercise_id,
     sets: e.sets.map(s => ({
       type: s.set_type,
@@ -17,7 +18,7 @@ export function workoutStructure(workout) {
     }))
   })));
 }
-function originalStructure(version) {
+export function originalStructure(version) {
   return JSON.stringify(version.exercises.map(e => ({
     exercise_id: e.exercise_id,
     sets: [...Array.from({
@@ -44,7 +45,7 @@ export function shouldAskPlanUpdate(data, workout) {
 export function planVersionFromWorkout(data, workout) {
   const base = data.plan_versions.find(v => v.id === workout.plan_version_id);
   if (!base) throw new Error('当前训练没有关联计划');
-  const exercises = workout.exercises.filter(e => !e.skipped).map((instance, index) => {
+  const exercises = workout.exercises.map(planProjection).filter(e => !e.skipped).map((instance, index) => {
     const target_sets = setCount(instance, 'working'),
       warmup_sets = setCount(instance, 'warmup');
     if (!target_sets) throw new Error(`${instance.snapshot.name}: 没有工作组，请先调整组数或在计划页编辑`);

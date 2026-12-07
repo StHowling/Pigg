@@ -16,3 +16,6 @@
 [完整动作库 JSON](../examples/exercise_library.json) 可用于数据交换。器械、肌群和记录类型是数据分类，不构成训练处方。
 
 v0.1.11 新增跪姿瑜伽球前滚（Swiss Ball Rollout）和汇聚式器械推胸（Converging Chest Press），两者与健腹轮及通用器械推胸使用独立 ID。内置有氧动作标记 `activity_type: cardio`，活动度训练标记 `mobility`。旧记录通过稳定动作 ID 补充显示分类，不修改历史快照。自定义动作可显式设置 `activity_type`（strength、cardio、mobility、other），未分类默认 strength。
+
+## 器械占用替代集合
+`js/substitution-groups.js` 中预编译 30 个训练目的集合，成员引用稳定动作 ID。直接同组才推荐，不做传递闭包；优先不同器械，排除归档及活动分类不一致动作。没有可靠近似替代的动作不强行分组。水平推力组包含普通/汇聚式推胸、哑铃/杠铃卧推和俯卧撑，不包含夹胸；抗伸展组区分前滚与静态支撑。组内动作仅在训练目的上近似，不能直接换算重量、次数或难度。
