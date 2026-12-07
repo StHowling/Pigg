@@ -613,6 +613,9 @@
         "rest_sound_enabled": {
           "type": "boolean"
         },
+        "rest_keep_awake": {
+          "type": "boolean"
+        },
         "rest_default_seconds": {
           "type": "number",
           "minimum": 0.001,
@@ -688,6 +691,9 @@
             "string",
             "null"
           ]
+        },
+        "previous": {
+          "$ref": "#/$defs/rest_timer"
         }
       }
     }
