@@ -7,7 +7,7 @@ output.parent.mkdir(exist_ok=True)
 files=[root/name for name in ['.nojekyll','index.html','update.html','manifest.json','sw.js','icon.svg','icon-192.png','icon-512.png','README.md']]
 for folder in ['css','js','schemas','examples']:
     files.extend(p for p in (root/folder).rglob('*') if p.is_file())
-files.extend(root/'doc'/name for name in ['data-format.md','llm-workflow.md','validation-checklist.md','exercise-library.md'])
+files.extend(root/'doc'/name for name in ['data-format.md','llm-workflow.md','validation-checklist.md','exercise-library.md','phase-i-progress.md'])
 with ZipFile(output,'w',ZIP_DEFLATED) as archive:
     for path in sorted(files):archive.write(path,path.relative_to(root))
 print(output)

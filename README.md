@@ -4,6 +4,10 @@
 
 面向个人的训练记录 PWA。原生 JavaScript、IndexedDB、静态托管，无运行依赖、构建步骤、服务器数据库或 LLM API。
 
+## 第一阶段进度
+
+当前交付版本为 **v0.1.7**。核心训练记录闭环和 119 个中英文动作已实现，真实 Hevy 历史转换及手机导入已确认成功；当前重点为真机离线、安装更新、性能和至少四次实际训练验收。完整状态见 [第一阶段进度报告](doc/phase-i-progress.md) 与 [验收清单](doc/validation-checklist.md)。
+
 ## 本地启动
 
 ```shell
@@ -39,7 +43,7 @@ python -m http.server 8080
 - [Hevy 映射模板](examples/hevy-mapping.json)
 - [验收状态](doc/validation-checklist.md)
 
-Hevy 转换使用 Python 标准库，需核对实际文件列名与计数语义。无时区记录必须显式指定历史 offset，跨夏令时文件先按真实日期规范化。所有真实文件、转换结果及备份保存在仓库外。未知 RIR、单侧口径及组完成时间不会推测补全。
+Hevy 转换使用 Python 标准库，需核对实际文件列名与计数语义。无时区记录必须显式指定命名时区或历史 offset；跨夏令时优先按命名时区逐日期解析。真实文件、转换结果及备份保存在 Git 忽略的 data 目录或仓库外。未知 RIR、单侧口径及组完成时间不会推测补全。
 
 ## 开发验证
 
@@ -52,6 +56,8 @@ python -m unittest discover -s tests -p 'test_*.py'
 
 浏览器流程测试使用开发机上的 Playwright 和相应浏览器，执行 `node tests/browser-smoke.mjs`。测试自建临时本机服务器、使用隔离浏览器上下文，不访问用户日常浏览器数据。通过 `TEST_BROWSER=webkit` 选择 WebKit；如安装位置特殊，可用 `PLAYWRIGHT_EXECUTABLE_PATH` 指定浏览器可执行文件。Playwright 仅用于开发验证，应用无需安装它。
 
+PWA 跨版本升级验证运行 `node tests/updates-browser.mjs`，使用相同浏览器路径设置。
+
 测试覆盖预填与实际值分离、RIR 空值、单侧记录、计划快照、导入冲突和幂等、事务失败回滚、刷新恢复、历史修正、编辑锁、离线启动、完整备份恢复及导入文本转义。
 
-休息计时器和 CSV 导出按开发计划作为可后置 P1。真实 Hevy 迁移、iPhone 真机体验、外部 LLM 使用和至少四次真实训练仍待个人验证。
+休息计时器和 CSV 导出按开发计划作为可后置 P1。真实 Hevy 历史已完成转换并由用户确认手机导入成功；主屏幕安装、整场离线、真机更新和备份恢复、性能、外部 LLM 完整闭环及至少四次真实训练仍待验收。
