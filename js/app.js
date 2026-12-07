@@ -59,7 +59,7 @@ function render() {
     view.innerHTML = `<h1>训练计划</h1><p>导入 JSON 或编辑后保存为新版本。数据包格式见 examples/training_plan.json。</p>${data.plans.map(p => {
       const v = currentVersion(p.id);
       return `<article><h2>${esc(v?.name || p.id)}</h2><p>${v?.exercises.length || 0} 个动作 · ${p.archived ? '已归档' : '使用中'}</p>${button('导出', 'export-plan', `data-id="${esc(p.id)}"`)}${button('编辑', 'edit-plan', `data-id="${esc(v?.id)}"`)}${button('复制', 'copy-plan', `data-id="${esc(v?.id)}"`)}${button('归档/恢复', 'archive', `data-id="${esc(p.id)}"`)}</article>`;
-    }).join('')}<label>计划版本 JSON<textarea id="plan-json" rows="12">${esc(draft)}</textarea></label>${button('保存计划版本', 'save-plan')}<p>全新计划填写 name、exercises，每个动作包含 exercise_id 和 target_sets。</p>`;
+    }).join('')}<label>上传计划 JSON 文件<input id="plan-file" type="file" accept=".json,application/json"></label><p>支持单个计划对象或导出的完整计划数据包。选择文件后校验并保存。</p><label>计划版本 JSON<textarea id="plan-json" rows="12">${esc(draft)}</textarea></label>${button('校验并保存计划', 'save-plan')}<p>全新计划填写 name、exercises，每个动作包含 exercise_id 和 target_sets。</p>`;
   } else if (page === 'workout') {
     const w = historyId ? data.workouts.find(w => w.id === historyId) : active();
     if (!w) {
@@ -99,8 +99,8 @@ function download(value) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function parse() {
-  const value = JSON.parse($('#json').value);
+function parse(text = $('#json')?.value) {
+  const value = JSON.parse(text);
   const errors = [...validatePackage(value), ...validateSchema(value, schema)];
   if (errors.length) throw new Error(errors.join('\n'));
   if (value.type === 'backup' && (value.data.profile.length !== 1 || value.data.settings.length !== 1)) throw new Error('完整备份必须包含一个 Profile 和一个 settings 对象');
@@ -138,10 +138,11 @@ view.addEventListener('input', async event => {
   }
 });
 view.addEventListener('change', async event => {
-  if (event.target.id === 'file') {
+  if (event.target.id === 'file' || event.target.id === 'plan-file') {
     try {
-      draft = await event.target.files[0].text();
-      $('#json').value = draft;
+      const file=event.target.files[0];if(!file)return;
+      draft = await file.text();
+      $(event.target.id === 'plan-file' ? '#plan-json' : '#json').value = draft;
     } catch (e) {
       error(e);
     }
@@ -292,6 +293,17 @@ view.addEventListener('click', async event => {
       render();
     } else if (action === 'save-plan') {
       const v = JSON.parse($('#plan-json').value);
+      if (Object.hasOwn(v,'schema_version') || Object.hasOwn(v,'data')) {
+        const value=parse($('#plan-json').value);
+        if(value.type!=='plan'||value.data.workouts.length||value.data.profile.length||value.data.settings.length)throw new Error('计划页仅导入计划数据包；历史或备份请使用数据页');
+        if(!value.data.plan_versions.length)throw new Error('文件中没有训练计划');
+        const merged=mergeData(data,value.data),errors=businessErrors(merged);
+        if(errors.length)throw new Error(errors.join('\n'));
+        const summary=value.data.plan_versions.map(v=>`${v.name}：${v.exercises.length} 个动作`).join('\n');
+        if(!confirm('确认导入以下计划？\n'+summary))return;
+        data=merged;await save();draft='';render();return;
+      }
+
       if (typeof v.name !== 'string' || !v.name.trim()) throw new Error('计划名称必填');
       const next = structuredClone(data);
       v.plan_id = v.plan_id || id();
@@ -304,6 +316,7 @@ view.addEventListener('click', async event => {
       next.plan_versions.push(v);
       const errors = [...validateSchema(packageData('backup', next), schema), ...businessErrors(next)];
       if (errors.length) throw new Error(errors.join('\n'));
+      if(!confirm(`确认保存计划 ${v.name}（${v.exercises.length} 个动作）？`))return;
       data = next;
       draft = '';
       await save();

@@ -264,6 +264,17 @@ try {
     for(const workout of payload.data.workouts)assert.ok(isDeepStrictEqual(actual.workouts.find(w=>w.id===workout.id),workout),'Imported history observations changed');
     console.log('PASS: private history imported twice without duplication or changed observations');
   }
+  // Plan page accepts real file selection for both exchange packages and a single plan.
+  await page.getByRole('link',{name:'计划',exact:true}).click();
+  await page.locator('#plan-file').setInputFiles({name:'plans.json',mimeType:'application/json',buffer:Buffer.from(example)});
+  await page.waitForFunction(()=>document.querySelector('#plan-json').value.includes('schema_version'));
+  await page.getByRole('button',{name:'校验并保存计划',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#plan-json').value==='');
+  const single={name:'Uploaded single plan',exercises:[{exercise_id:'squat',target_sets:2}]};
+  await page.locator('#plan-file').setInputFiles({name:'single.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(single))});
+  await page.waitForFunction(()=>document.querySelector('#plan-json').value.includes('Uploaded single plan'));
+  await page.getByRole('button',{name:'校验并保存计划',exact:true}).click();await page.getByRole('heading',{name:'Uploaded single plan',exact:true}).waitFor();
+  const beforeInvalid=await snapshot();await page.locator('#plan-file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{bad json')});await page.waitForFunction(()=>document.querySelector('#plan-json').value==='{bad json');await page.getByRole('button',{name:'校验并保存计划',exact:true}).click();await page.getByRole('alert').filter({hasText:/JSON|property/i}).waitFor();assert.deepEqual(await snapshot(),beforeInvalid);
+  console.log('PASS: plan file upload, single object, exchange package, invalid file preservation');
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('PASS: recording, refresh recovery, history, mobile width, plan import/idempotency, transaction rollback, editor lock, offline plan start, backup/restore equality, malformed JSON preservation');
   await context.close();
