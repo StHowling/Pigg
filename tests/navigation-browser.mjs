@@ -61,12 +61,27 @@ try{
  await near(listY,'after reload');
  // A filtered list stays filtered after visiting a record.
  const day=await page.evaluate(()=>document.querySelectorAll('.history-item')[3].querySelector('p').textContent.slice(0,10));
- await page.locator('#from').fill(day);await page.locator('#to').fill(day);await page.getByRole('button',{name:'筛选',exact:true}).click();
+ // The filter panel is collapsed by default and states what is shown; filters apply on change.
+ assert.equal(await page.locator('#history-filter').evaluate(d=>d.open),false);
+ assert.equal(await page.locator('#filter-state').textContent(),'全部记录');
+ assert.equal(await page.locator('#history-count').textContent(),'共 16 次');
+ assert.equal(await page.getByRole('button',{name:'清除筛选',exact:true}).isVisible(),false);
+ await page.locator('#history-filter > summary').click();
+ await page.locator('#from').fill(day);await page.locator('#to').fill(day);await page.locator('#to').press('Tab');
+ await page.waitForFunction(expected=>document.querySelector('#filter-state').textContent===expected,day);
  const filtered=await page.locator('.history-item').count();assert.ok(filtered>=1&&filtered<16);
+ assert.equal(await page.locator('#filter-state').textContent(),day);
+ assert.equal(await page.locator('#history-count').textContent(),`${filtered} / 16 次`);
  await page.locator('.history-item h3 a').first().click();await page.waitForURL(/#workout\//);
  await page.goBack();await page.getByRole('heading',{name:'训练历史',exact:true}).waitFor();
  assert.equal(await page.locator('#from').inputValue(),day);assert.equal(await page.locator('.history-item').count(),filtered);
+ assert.equal(await page.locator('#history-filter').evaluate(d=>d.open),true,'panel stays open after returning');
+ await page.getByRole('button',{name:'清除筛选',exact:true}).click();
+ assert.equal(await page.locator('.history-item').count(),16);
+ assert.equal(await page.locator('#filter-state').textContent(),'全部记录');
+ assert.equal(await page.locator('#from').inputValue(),'');
+ assert.equal(await page.getByRole('button',{name:'清除筛选',exact:true}).isVisible(),false);
  if(errors.length)throw new Error(errors.join('\n'));
- console.log('PASS: record opens at top, return button and back gesture restore list position, cancelled leave keeps position, reload restores, filters persist');
+ console.log('PASS: record opens at top, return button and back gesture restore list position, cancelled leave keeps position, reload restores, filter panel state and summary, filters persist and clear');
  await ctx.close();
 }finally{await browser.close();server.close();}
