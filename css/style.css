@@ -184,3 +184,20 @@ input[aria-invalid=true]{border-color:var(--danger);outline-color:var(--danger)}
 
 #rest-panel.is-finished{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
 #rest-panel.is-finished #rest-countdown,#rest-panel.is-finished #rest-caption{color:var(--accent-text)}
+
+/* History page: page action beside the title, a self-describing filter panel, then the results. */
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 4px}
+.page-head h1{margin:0}
+.page-head button{margin:0;flex:none}
+.filter-panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:0 14px;margin:12px 0 0}
+.filter-panel[open]{padding-bottom:12px}
+.filter-panel.is-active{border-color:var(--accent)}
+.filter-panel>summary{display:list-item;min-height:46px;padding:12px 0;font-weight:600;cursor:pointer}
+#filter-state{margin-left:8px;font-weight:400;color:var(--muted)}
+.filter-panel.is-active #filter-state{color:var(--accent-text)}
+.filter-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.filter-grid label{min-width:0;margin:6px 0}
+.filter-panel [data-action=clear-filter]{margin:8px 0 0}
+.list-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:20px 0 0;padding-top:14px;border-top:1px solid var(--line-strong)}
+.list-head h2{margin:0}
+#history-count{font-size:.875rem;color:var(--muted)}

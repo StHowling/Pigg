@@ -34,6 +34,7 @@ let db,
   historyDraft = null,
   historyBase = null,
   historyFilter = {from: '', to: '', plan: '', exercise: ''},
+  historyFilterOpen = false,
   keepScroll = false,
   currentScreen = null;
 // Each screen keeps its own scroll offset: lists and the live workout reopen where they were
@@ -155,7 +156,9 @@ function render() {
     view.innerHTML = `<h1>${esc(w.name)}</h1>${editingHistory ? '<p>修改历史记录后点击「保存修改」才会写入，保存前可随时放弃。</p>' : ''}${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>${esc(workoutSummary(w))}${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${editingHistory && historyBase ? `<div class="export-row">${button('复制本次精简分析 JSON', 'copy-workout-analysis')}${button('导出本次分析数据', 'export-workout-analysis')}</div>` : ''}${completionTimeline(w)}${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${esc(trackingLabel(e.snapshot))} · ${esc(activityTypeLabel(e.snapshot))}</p>${countRule(e) ? `<p class="count-rule">${esc(countRule(e))}</p>` : ''}${e.substitution?`<p class="notice">器械替代 · ${e.substitution.scope==='session'?'仅本次训练':'已单独更新计划'} · 原动作 ${esc(exerciseLabel(e.substitution.plan_snapshot))}</p>`:''}${w.status==='active'&&canSubstitute(e)&&alternativesFor(e.snapshot,data.exercises).length?button('器械占用 · 推荐替代','suggest-ex',`data-e="${ei}"`):''}${e.target ? `<p>${e.target.exercise_id && e.target.exercise_id!==e.exercise_id?'原计划目标':'目标'}：${esc(targetText(e))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('下移', 'move-ex-down', `data-e="${ei}"`)}${button('在此后添加动作', 'insert-ex', `data-e="${ei}"`)}${button('替换动作', 'replace-ex', `data-e="${ei}"`)}${w.status==='finished'?button('修正动作归属（保留组）','correct-ex',`data-e="${ei}"`):''}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish')+button('放弃本次录入','discard')+(hasPlanChanges(data,w)?button('按本次编排更新计划','sync-plan'):'') : button('返回历史', 'history')}${editingHistory ? draftBar() : ''}`;
   } else if (page === 'history') {
     const f = historyFilter;
-    view.innerHTML = `<h1>训练历史</h1>${button('补录训练', 'backfill')}<div class="range"><label>开始日期<input id="from" type="date" value="${esc(f.from)}"></label><label>结束日期<input id="to" type="date" value="${esc(f.to)}"></label></div><label>计划<select id="filter-plan"><option value="">全部</option>${data.plans.map(p => `<option value="${esc(p.id)}" ${f.plan === p.id ? 'selected' : ''}>${esc(data.plan_versions.find(v => v.plan_id === p.id)?.name || p.id)}</option>`).join('')}</select></label><label>动作<select id="filter-ex"><option value="">全部</option>${data.exercises.map(e => `<option value="${esc(e.id)}" ${f.exercise === e.id ? 'selected' : ''}>${esc(exerciseLabel(e))}</option>`).join('')}</select></label>${button('筛选', 'filter')}<div id="history-list">${historyList(filteredHistory())}</div>`;
+    // Three zones: page action, a collapsible filter panel that states what it filters, and the results.
+    view.innerHTML = `<div class="page-head"><h1>训练历史</h1>${button('补录训练', 'backfill')}</div><details id="history-filter" class="filter-panel"${historyFilterOpen ? ' open' : ''}><summary>筛选<span id="filter-state"></span></summary><div class="filter-grid"><label>开始日期<input id="from" type="date" value="${esc(f.from)}"></label><label>结束日期<input id="to" type="date" value="${esc(f.to)}"></label><label>计划<select id="filter-plan"><option value="">全部计划</option>${data.plans.map(p => `<option value="${esc(p.id)}" ${f.plan === p.id ? 'selected' : ''}>${esc(currentVersion(p.id)?.name || p.id)}</option>`).join('')}</select></label><label>动作<select id="filter-ex"><option value="">全部动作</option>${data.exercises.map(e => `<option value="${esc(e.id)}" ${f.exercise === e.id ? 'selected' : ''}>${esc(exerciseLabel(e))}</option>`).join('')}</select></label></div>${button('清除筛选', 'clear-filter')}</details><div class="list-head"><h2>训练记录</h2><span id="history-count"></span></div><div id="history-list"></div>`;
+    updateHistoryResults();
   } else {
     view.innerHTML = `<h1>数据</h1><h2>个人资料</h2><textarea id="profile" rows="5">${esc(JSON.stringify(data.profile[0], null, 2))}</textarea>${button('保存资料', 'profile')}${restSettings()}<details id="exercise-library"><summary>动作库（${data.exercises.length} 个动作）</summary>${libraryFilters()}<div id="exercise-list">${data.exercises.map(e => `<p data-exercise-id="${esc(e.id)}"><strong>${esc(exerciseLabel(e))}</strong><small>${esc(equipmentLabel(e))} · ${esc(muscleLabel(e))}</small> ${button('编辑', 'edit-ex', `data-id="${esc(e.id)}"`)}${button(e.archived ? '恢复' : '归档', 'archive-ex', `data-id="${esc(e.id)}"`)}</p>`).join('')}</div><textarea id="exercise-json" placeholder='{"name":"新动作","tracking_type":"weight_reps","laterality":"bilateral"}'></textarea>${button('保存动作', 'save-ex')}</details><h2>交换与备份</h2><p>最近发起备份：${esc(data.settings[0]?.last_backup_at ? when(data.settings[0].last_backup_at) : '尚未备份')}</p><div class="range"><label>开始日期<input id="export-from" type="date"></label><label>结束日期<input id="export-to" type="date"></label></div>${button('导出分析数据', 'analysis')}${button('导出精简分析数据', 'compact-analysis')}${button('导出全部计划', 'plans-export')}${button('完整备份', 'backup')}${button('复制分析 JSON', 'copy-analysis')}${button('复制精简分析 JSON', 'copy-compact-analysis')}<label>JSON 文件<input id="file" type="file" accept=".json,application/json"></label><textarea id="json" rows="10">${esc(draft)}</textarea>${button('校验并预览', 'check')}${button('合并导入', 'import')}${button('完整替换恢复', 'restore')}<pre id="preview"></pre>`;
   }
@@ -234,6 +237,26 @@ function completionTimeline(w) {
   const {known,unknown}=completionSequence(w);
   if(!known.length&&!unknown.length)return '';
   return `<details class="completion-timeline"><summary>完成确认时间线（${known.length} 组有时间）</summary><p>以下按完成确认时间排序，不代表动作开始时间；下方动作列表仍是可编辑编排。相同时间无法判断先后。</p>${known.map(item=>{const e=w.exercises.find(x=>x.id===item.exercise_instance_id);return `<p>${esc(when(item.completed_at))} · ${esc(exerciseLabel(e.snapshot))} · 第 ${item.set_number} 组${item.set_type==='warmup'?'（热身）':''}</p>`;}).join('')}${unknown.length?`<p>${unknown.length} 个已完成组缺少时间戳，未推测顺序。</p>`:''}</details>`;
+}
+// Filters apply as soon as a value changes; only the results and summary are redrawn, so an open
+// date or select picker is never replaced underneath the user.
+function updateHistoryResults() {
+  const list = filteredHistory(),
+    total = data.workouts.filter(w => w.status === 'finished').length,
+    summary = filterSummary();
+  $('#history-list').innerHTML = list.length ? historyList(list) : `<p>${summary ? '没有符合筛选条件的训练记录。' : '暂无训练记录'}</p>`;
+  $('#history-count').textContent = summary ? `${list.length} / ${total} 次` : `共 ${total} 次`;
+  $('#filter-state').textContent = summary || '全部记录';
+  $('#history-filter').classList.toggle('is-active', !!summary);
+  $('[data-action="clear-filter"]').hidden = !summary;
+}
+function filterSummary() {
+  const {from, to, plan, exercise} = historyFilter,
+    parts = [];
+  if (from || to) parts.push(from && to ? from === to ? from : `${from} 至 ${to}` : from ? `${from} 起` : `至 ${to}`);
+  if (plan) parts.push(currentVersion(plan)?.name || plan);
+  if (exercise) parts.push(exerciseLabel(data.exercises.find(e => e.id === exercise) || {name: exercise}));
+  return parts.join(' · ');
 }
 function filteredHistory() {
   const {from, to, exercise, plan} = historyFilter;
@@ -361,6 +384,11 @@ view.addEventListener('change', async event => {
   }
 
   if(['exercise-equipment','exercise-muscle','exercise-status'].includes(event.target.id)){filterLibrary();return;}
+  if (['from', 'to', 'filter-plan', 'filter-ex'].includes(event.target.id)) {
+    historyFilter = {from: $('#from').value, to: $('#to').value, plan: $('#filter-plan').value, exercise: $('#filter-ex').value};
+    updateHistoryResults();
+    return;
+  }
   if (event.target.id === 'file' || event.target.id === 'plan-file') {
     try {
       const file=event.target.files[0];if(!file)return;
@@ -565,9 +593,10 @@ view.addEventListener('click', async event => {
         await save();
         render();
       }
-    } else if (action === 'filter') {
-      historyFilter = {from: $('#from').value, to: $('#to').value, plan: $('#filter-plan').value, exercise: $('#filter-ex').value};
-      $('#history-list').innerHTML = historyList(filteredHistory());
+    } else if (action === 'clear-filter') {
+      historyFilter = {from: '', to: '', plan: '', exercise: ''};
+      for (const id of ['from', 'to', 'filter-plan', 'filter-ex']) $('#' + id).value = '';
+      updateHistoryResults();
     } else if (action === 'export-plan') {
       const selected = structuredClone(data);
       selected.plans = selected.plans.filter(p => p.id === b.dataset.id);
@@ -726,6 +755,9 @@ window.addEventListener('pagehide', () => {
     sessionStorage.setItem('lifelog-scroll', JSON.stringify({key: currentScreen, y: window.scrollY}));
   } catch {}
 });
+view.addEventListener('toggle', event => {
+  if (event.target.id === 'history-filter') historyFilterOpen = event.target.open;
+}, true);
 window.addEventListener('beforeunload', event => {
   if (draftDirty()) event.preventDefault();
 });
