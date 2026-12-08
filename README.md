@@ -66,7 +66,7 @@ python -m unittest discover -s tests -p 'test_*.py'
 
 浏览器流程测试使用开发机上的 Playwright 和相应浏览器，执行 `node tests/browser-smoke.mjs`。测试自建临时本机服务器、使用隔离浏览器上下文，不访问用户日常浏览器数据。通过 `TEST_BROWSER=webkit` 选择 WebKit；如安装位置特殊，可用 `PLAYWRIGHT_EXECUTABLE_PATH` 指定浏览器可执行文件。Playwright 仅用于开发验证，应用无需安装它。
 
-PWA 跨版本升级验证运行 `node tests/updates-browser.mjs`，休息计时器专项验证运行 `node tests/rest-browser.mjs`，时长 mm:ss 与单只重量标注验证运行 `node tests/units-browser.mjs`，使用相同浏览器路径设置。计时器测试通过虚拟时钟模拟后台时间流逝、暂停和恢复。
+PWA 跨版本升级验证运行 `node tests/updates-browser.mjs`，休息计时器专项验证运行 `node tests/rest-browser.mjs`，时长 mm:ss 与单只重量标注验证运行 `node tests/units-browser.mjs`，页面返回与滚动位置验证运行 `node tests/navigation-browser.mjs`，使用相同浏览器路径设置。计时器测试通过虚拟时钟模拟后台时间流逝、暂停和恢复。
 
 测试覆盖预填与实际值分离、RIR 空值、单侧记录、计划快照、导入冲突和幂等、事务失败回滚、刷新恢复、历史修正、编辑锁、离线启动、完整备份恢复及导入文本转义。
 
