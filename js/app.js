@@ -32,7 +32,32 @@ let db,
   historyId = null,
   // Finished workouts are edited on an in-memory copy; nothing is written until「保存修改」.
   historyDraft = null,
-  historyBase = null;
+  historyBase = null,
+  historyFilter = {from: '', to: '', plan: '', exercise: ''},
+  keepScroll = false,
+  currentScreen = null;
+// Each screen keeps its own scroll offset: lists and the live workout reopen where they were
+// left (whether by the back gesture, a tab or「返回历史」); a history record opens at its top.
+// Re-renders within a screen never move the page.
+const scrollMemory = new Map();
+const screenKey = () => {
+  const route = location.hash.slice(1) || 'home';
+  return route === 'workout' ? 'workout:' + (data ? active()?.id || '' : '') : route;
+};
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+// Scroll events arrive asynchronously, possibly after the URL has already changed, so they are
+// attributed to the screen on display (set by render), not to the URL.
+window.addEventListener('scroll', () => {
+  if (currentScreen) scrollMemory.set(currentScreen, window.scrollY);
+}, {passive: true});
+function restoreScroll() {
+  if (keepScroll) {
+    keepScroll = false;
+    return;
+  }
+  const key = screenKey();
+  window.scrollTo(0, key.startsWith('workout/') ? 0 : scrollMemory.get(key) ?? 0);
+}
 const NUMERIC_FIELDS = ['weight', 'reps', 'duration_seconds', 'distance_meters'];
 const button = (label, action, attrs = '') => `<button data-action="${action}" ${attrs}>${label}</button>`;
 // Display-only local time; stored values and edit fields keep the original ISO 8601 string.
@@ -106,6 +131,7 @@ function render() {
   const libraryState = $('#exercise-library') ? {open:$('#exercise-library').open,query:$('#exercise-search')?.value||'',equipment:$('#exercise-equipment')?.value||'',muscle:$('#exercise-muscle')?.value||'',status:$('#exercise-status')?.value||'active'} : null;
   const [page = 'home', recordId] = location.hash.slice(1).split('/');
   historyId = page === 'workout' && recordId ? recordId : null;
+  currentScreen = screenKey();
   $('#error').textContent = '';
   const tab = page === 'workout' ? (recordId ? 'history' : 'home') : ['', 'home', 'plans', 'history'].includes(page) ? page || 'home' : 'data';
   for (const link of document.querySelectorAll('nav a')) {
@@ -128,7 +154,8 @@ function render() {
     const editingHistory = w === historyDraft;
     view.innerHTML = `<h1>${esc(w.name)}</h1>${editingHistory ? '<p>修改历史记录后点击「保存修改」才会写入，保存前可随时放弃。</p>' : ''}${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>${esc(workoutSummary(w))}${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${editingHistory && historyBase ? `<div class="export-row">${button('复制本次精简分析 JSON', 'copy-workout-analysis')}${button('导出本次分析数据', 'export-workout-analysis')}</div>` : ''}${completionTimeline(w)}${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${esc(trackingLabel(e.snapshot))} · ${esc(activityTypeLabel(e.snapshot))}</p>${countRule(e) ? `<p class="count-rule">${esc(countRule(e))}</p>` : ''}${e.substitution?`<p class="notice">器械替代 · ${e.substitution.scope==='session'?'仅本次训练':'已单独更新计划'} · 原动作 ${esc(exerciseLabel(e.substitution.plan_snapshot))}</p>`:''}${w.status==='active'&&canSubstitute(e)&&alternativesFor(e.snapshot,data.exercises).length?button('器械占用 · 推荐替代','suggest-ex',`data-e="${ei}"`):''}${e.target ? `<p>${e.target.exercise_id && e.target.exercise_id!==e.exercise_id?'原计划目标':'目标'}：${esc(targetText(e))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('下移', 'move-ex-down', `data-e="${ei}"`)}${button('在此后添加动作', 'insert-ex', `data-e="${ei}"`)}${button('替换动作', 'replace-ex', `data-e="${ei}"`)}${w.status==='finished'?button('修正动作归属（保留组）','correct-ex',`data-e="${ei}"`):''}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish')+button('放弃本次录入','discard')+(hasPlanChanges(data,w)?button('按本次编排更新计划','sync-plan'):'') : button('返回历史', 'history')}${editingHistory ? draftBar() : ''}`;
   } else if (page === 'history') {
-    view.innerHTML = `<h1>训练历史</h1>${button('补录训练', 'backfill')}<div class="range"><label>开始日期<input id="from" type="date"></label><label>结束日期<input id="to" type="date"></label></div><label>计划<select id="filter-plan"><option value="">全部</option>${data.plans.map(p => `<option value="${esc(p.id)}">${esc(data.plan_versions.find(v => v.plan_id === p.id)?.name || p.id)}</option>`).join('')}</select></label><label>动作<select id="filter-ex"><option value="">全部</option>${data.exercises.map(e => `<option value="${esc(e.id)}">${esc(exerciseLabel(e))}</option>`).join('')}</select></label>${button('筛选', 'filter')}<div id="history-list">${historyList(data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)))}</div>`;
+    const f = historyFilter;
+    view.innerHTML = `<h1>训练历史</h1>${button('补录训练', 'backfill')}<div class="range"><label>开始日期<input id="from" type="date" value="${esc(f.from)}"></label><label>结束日期<input id="to" type="date" value="${esc(f.to)}"></label></div><label>计划<select id="filter-plan"><option value="">全部</option>${data.plans.map(p => `<option value="${esc(p.id)}" ${f.plan === p.id ? 'selected' : ''}>${esc(data.plan_versions.find(v => v.plan_id === p.id)?.name || p.id)}</option>`).join('')}</select></label><label>动作<select id="filter-ex"><option value="">全部</option>${data.exercises.map(e => `<option value="${esc(e.id)}" ${f.exercise === e.id ? 'selected' : ''}>${esc(exerciseLabel(e))}</option>`).join('')}</select></label>${button('筛选', 'filter')}<div id="history-list">${historyList(filteredHistory())}</div>`;
   } else {
     view.innerHTML = `<h1>数据</h1><h2>个人资料</h2><textarea id="profile" rows="5">${esc(JSON.stringify(data.profile[0], null, 2))}</textarea>${button('保存资料', 'profile')}${restSettings()}<details id="exercise-library"><summary>动作库（${data.exercises.length} 个动作）</summary>${libraryFilters()}<div id="exercise-list">${data.exercises.map(e => `<p data-exercise-id="${esc(e.id)}"><strong>${esc(exerciseLabel(e))}</strong><small>${esc(equipmentLabel(e))} · ${esc(muscleLabel(e))}</small> ${button('编辑', 'edit-ex', `data-id="${esc(e.id)}"`)}${button(e.archived ? '恢复' : '归档', 'archive-ex', `data-id="${esc(e.id)}"`)}</p>`).join('')}</div><textarea id="exercise-json" placeholder='{"name":"新动作","tracking_type":"weight_reps","laterality":"bilateral"}'></textarea>${button('保存动作', 'save-ex')}</details><h2>交换与备份</h2><p>最近发起备份：${esc(data.settings[0]?.last_backup_at ? when(data.settings[0].last_backup_at) : '尚未备份')}</p><div class="range"><label>开始日期<input id="export-from" type="date"></label><label>结束日期<input id="export-to" type="date"></label></div>${button('导出分析数据', 'analysis')}${button('导出精简分析数据', 'compact-analysis')}${button('导出全部计划', 'plans-export')}${button('完整备份', 'backup')}${button('复制分析 JSON', 'copy-analysis')}${button('复制精简分析 JSON', 'copy-compact-analysis')}<label>JSON 文件<input id="file" type="file" accept=".json,application/json"></label><textarea id="json" rows="10">${esc(draft)}</textarea>${button('校验并预览', 'check')}${button('合并导入', 'import')}${button('完整替换恢复', 'restore')}<pre id="preview"></pre>`;
   }
@@ -207,6 +234,10 @@ function completionTimeline(w) {
   const {known,unknown}=completionSequence(w);
   if(!known.length&&!unknown.length)return '';
   return `<details class="completion-timeline"><summary>完成确认时间线（${known.length} 组有时间）</summary><p>以下按完成确认时间排序，不代表动作开始时间；下方动作列表仍是可编辑编排。相同时间无法判断先后。</p>${known.map(item=>{const e=w.exercises.find(x=>x.id===item.exercise_instance_id);return `<p>${esc(when(item.completed_at))} · ${esc(exerciseLabel(e.snapshot))} · 第 ${item.set_number} 组${item.set_type==='warmup'?'（热身）':''}</p>`;}).join('')}${unknown.length?`<p>${unknown.length} 个已完成组缺少时间戳，未推测顺序。</p>`:''}</details>`;
+}
+function filteredHistory() {
+  const {from, to, exercise, plan} = historyFilter;
+  return data.workouts.filter(w => w.status === 'finished' && (!from || w.started_at.slice(0, 10) >= from) && (!to || w.started_at.slice(0, 10) <= to) && (!exercise || w.exercises.some(e => e.exercise_id === exercise)) && (!plan || data.plan_versions.find(v => v.id === w.plan_version_id)?.plan_id === plan)).sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
 }
 function historyList(list) {
   // The title link stretches over the card, so tapping anywhere outside the buttons opens it.
@@ -535,11 +566,8 @@ view.addEventListener('click', async event => {
         render();
       }
     } else if (action === 'filter') {
-      const from = $('#from').value,
-        to = $('#to').value,
-        exercise = $('#filter-ex').value,
-        plan = $('#filter-plan').value;
-      $('#history-list').innerHTML = historyList(data.workouts.filter(w => w.status === 'finished' && (!from || w.started_at.slice(0, 10) >= from) && (!to || w.started_at.slice(0, 10) <= to) && (!exercise || w.exercises.some(e => e.exercise_id === exercise)) && (!plan || data.plan_versions.find(v => v.id === w.plan_version_id)?.plan_id === plan)).sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)));
+      historyFilter = {from: $('#from').value, to: $('#to').value, plan: $('#filter-plan').value, exercise: $('#filter-ex').value};
+      $('#history-list').innerHTML = historyList(filteredHistory());
     } else if (action === 'export-plan') {
       const selected = structuredClone(data);
       selected.plans = selected.plans.filter(p => p.id === b.dataset.id);
@@ -683,12 +711,20 @@ window.addEventListener('hashchange', () => {
   const [page, recordId] = location.hash.slice(1).split('/');
   if (historyDraft && !(page === 'workout' && recordId === historyDraft.id)) {
     if (draftDirty() && !confirm(historyBase ? '这次训练有未保存的修改，离开将放弃这些修改。确认离开？' : '补录训练尚未保存，离开将放弃。确认离开？')) {
+      keepScroll = true;
       location.hash = 'workout/' + historyDraft.id;
       return;
     }
     dropDraft();
   }
   render();
+  restoreScroll();
+});
+// Manual restoration would otherwise lose the place on reload (including app updates).
+window.addEventListener('pagehide', () => {
+  try {
+    sessionStorage.setItem('lifelog-scroll', JSON.stringify({key: currentScreen, y: window.scrollY}));
+  } catch {}
 });
 window.addEventListener('beforeunload', event => {
   if (draftDirty()) event.preventDefault();
@@ -722,7 +758,9 @@ try {
   status.textContent = '已保存';
   restUi=mountRestTimer({getData:()=>data,persist:save,onError:error});
   render();
-  await setupUpdates({beforeReload:async()=>{
+  // setupUpdates fills the version bar synchronously; restore the offset after that so the
+  // content above does not shift the restored position.
+  const updating = setupUpdates({beforeReload:async()=>{
     await queue;
     if(draftDirty()){
       if(!confirm('这次训练的历史修改尚未保存，更新将放弃这些修改。继续更新？'))throw new Error('已暂缓更新，请先保存或放弃历史修改');
@@ -730,6 +768,12 @@ try {
     }
     if(active()&&!confirm('训练记录已保存。现在更新并恢复当前训练？'))throw new Error('已暂缓更新，可继续训练');
   },onError:error});
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('lifelog-scroll') || 'null');
+    sessionStorage.removeItem('lifelog-scroll');
+    if (saved?.key === currentScreen) window.scrollTo(0, saved.y);
+  } catch {}
+  await updating;
 } catch (e) {
   error(e);
 }
