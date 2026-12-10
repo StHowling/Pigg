@@ -1,0 +1,35 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {seedData,startWorkout,makeInstance} from '../js/workout.js';
+import {reserveKind,reassignHistoricalExercise,pendingConfirmations} from '../js/workout-review.js';
+import {alternativesFor,substituteTarget} from '../js/substitutions.js';
+import {businessErrors} from '../js/business.js';
+import {validateSchema} from '../js/schema.js';
+import {readFileSync} from 'node:fs';
+const schema=JSON.parse(readFileSync(new URL('../schemas/data.schema.json',import.meta.url),'utf8'));
+test('timed strength uses seconds, keeps legacy RIR unchanged, and never prefills actual reserve',()=>{
+ const d=seedData(),carry=d.exercises.find(e=>e.name==='Suitcase Carry (Kettlebell)');
+ const p={id:'p'},v={id:'v',plan_id:p.id,name:'Carry',created_at:'2026-12-01T00:00:00Z',exercises:[{exercise_id:carry.id,target_sets:1,target_duration:30,target_time_in_reserve_seconds:5}]};
+ d.plans.push(p);d.plan_versions.push(v);
+ const prior=startWorkout(d,'v');prior.status='finished';prior.ended_at=prior.started_at;
+ const s=prior.exercises[0].sets[0];Object.assign(s,{weight:44,duration_seconds:30,rir:3,time_in_reserve_seconds:5,completed:true,completed_at:prior.started_at});d.workouts.push(prior);
+ const w=startWorkout(d,'v',{inheritHistory:true});d.workouts.push(w);
+ assert.equal(reserveKind(carry),'tir');assert.equal(w.exercises[0].sets[0].time_in_reserve_seconds,null);assert.equal(w.exercises[0].sets[0].rir,null);
+ assert.equal(w.exercises[0].sets[0].last.time_in_reserve_seconds,5);
+ assert.equal(s.rir,3);
+ assert.equal(reserveKind(d.exercises.find(e=>e.name==='Elliptical')),null);
+ const current=w.exercises[0].sets[0];current.time_in_reserve_seconds=0;current.rir=2;
+ assert.equal(pendingConfirmations(w)[0].time_in_reserve_seconds,0);assert.equal(pendingConfirmations(w)[0].has_rir,false);
+ assert.deepEqual(validateSchema({schema_version:'1.0',type:'backup',data:d},schema),[]);assert.deepEqual(businessErrors(d),[]);
+ delete s.time_in_reserve_seconds;assert.deepEqual(businessErrors(d),[]);
+ current.time_in_reserve_seconds=-1;assert.ok(businessErrors(d).some(e=>e.includes('time_in_reserve_seconds')));
+});
+test('catalog variants have independent IDs and matching substitutions; correction does not convert loads',()=>{
+ const d=seedData(),generic=d.exercises.find(e=>e.name==='Leg Press (Machine)'),plate=d.exercises.find(e=>e.name==='Leg Press (Plate Loaded)'),stack=d.exercises.find(e=>e.name==='Leg Press (Selectorized)'),kb=d.exercises.find(e=>e.name==='Suitcase Carry (Kettlebell)'),db=d.exercises.find(e=>e.name==='Suitcase Carry (Dumbbell)');
+ assert.equal(plate.weight_basis,'plates_total_excluding_sled');assert.equal(stack.weight_basis,'selected_stack');assert.ok(!generic.weight_basis);
+ assert.ok(alternativesFor(generic,d.exercises).some(x=>x.exercise.id===plate.id));assert.ok(alternativesFor(kb,d.exercises).some(x=>x.exercise.id===db.id));
+ const e=makeInstance(generic,1);e.sets[0].weight=90;const fixed=reassignHistoricalExercise(e,plate);assert.deepEqual(fixed.sets,e.sets);assert.equal(fixed.snapshot.weight_basis,plate.weight_basis);
+ const target=substituteTarget({target_weight:90,target_rir:2},plate,stack,{target_sets:2});assert.equal(target.target_weight,undefined);assert.equal(target.target_rir,2);
+ const a=substituteTarget({target_rir:2},plate,kb,{target_sets:2});assert.equal(a.target_rir,undefined);
+ const b=substituteTarget({target_time_in_reserve_seconds:5,target_duration:30},kb,db,{target_sets:2});assert.equal(b.target_time_in_reserve_seconds,5);
+});

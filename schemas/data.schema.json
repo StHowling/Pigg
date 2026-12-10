@@ -171,6 +171,12 @@
             "mobility",
             "other"
           ]
+        },
+        "weight_basis": {
+          "enum": [
+            "plates_total_excluding_sled",
+            "selected_stack"
+          ]
         }
       }
     },
@@ -283,6 +289,13 @@
                 },
                 "minItems": 2,
                 "maxItems": 2
+              },
+              "target_time_in_reserve_seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
               }
             }
           }
@@ -399,6 +412,13 @@
             "string",
             "null"
           ]
+        },
+        "time_in_reserve_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
         }
       }
     },

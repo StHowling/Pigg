@@ -1,6 +1,6 @@
 import {substitutionGroups} from './substitution-groups.js';
 import {id,startWorkout} from './workout.js';
-import {activityType} from './workout-review.js';
+import {activityType,reserveKind} from './workout-review.js';
 
 const isReps = e => ['weight_reps','bodyweight_reps'].includes(e.tracking_type);
 const isTimed = e => ['duration','distance_duration'].includes(e.tracking_type);
@@ -32,7 +32,8 @@ export function planProjection(instance) {
 // Translate intent, not load. No weight, notes from the old machine, or actual RIR.
 export function substituteTarget(target, source, dest, counts) {
   const out={exercise_id:dest.id,target_sets:counts.target_sets,warmup_sets:counts.warmup_sets||0};
-  if(target?.target_rir != null && activityType(dest)==='strength')out.target_rir=target.target_rir;
+  if(target?.target_rir != null && reserveKind(source)==='rir' && reserveKind(dest)==='rir')out.target_rir=target.target_rir;
+  if(target?.target_time_in_reserve_seconds != null && reserveKind(source)==='tir' && reserveKind(dest)==='tir' && source.laterality===dest.laterality)out.target_time_in_reserve_seconds=target.target_time_in_reserve_seconds;
   if(target?.rest_seconds != null)out.rest_seconds=target.rest_seconds;
   if(target?.weight_unit)out.weight_unit=target.weight_unit;
   if(isReps(source)&&isReps(dest)&&source.laterality===dest.laterality){

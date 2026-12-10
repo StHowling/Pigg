@@ -86,3 +86,7 @@ AppSettings 可保存 rest_auto_start（默认 true）、rest_default_seconds（
 
 ## 器械占用替代（v0.1.12）
 Workout 中的 ExerciseInstance 可选 `substitution`，包含 `scope`（session 或 plan）、`reason`（equipment_unavailable）、原计划投影 `plan_exercise_id`、`plan_snapshot`、`plan_target`、`plan_sets` 以及按选择顺序保存的 `events`（from_exercise_id、to_exercise_id、selected_at、scope）。实际 `exercise_id`、snapshot、target、sets 始终记录真实替代动作，不改原 PlanVersion。推荐基于静态同组集合。临时替代在普通编排比较/同步中投影为原动作和原组结构，不把替代专用组数、重量或跳过状态写回计划；原位置仍可重排。永久替代需独立确认，仅在当前计划版本未发生外部更新且原动作身份唯一时创建只修改该位置的新版本；其他临时改动仍单独处理。原器械的重量不转移，替代动作可继承自身历史；跨记录类型或侧别的次数/时间目标不转移。当前仅支持无已完成组且无分侧组的整体替代；保留已完成动作并另加新动作可处理中途占用。分析导出保留替代事件及相关动作定义。
+
+## 计时力量余量与器械负重口径（v0.1.16）
+Set 可选 `time_in_reserve_seconds`（非负整数或 null），为计时力量动作的主观剩余可坚持秒数，0 表示无余量，null 或缺失表示未知。PlanVersion 的动作可选 `target_time_in_reserve_seconds`，目标不预填到实际观测。次数型力量继续使用 RIR；有氧/活动度不使用余量控件。旧计时动作 `rir` 保留原值，未自动转换；历史编辑可手动清除旧 RIR、单独填写 TIR。统计不得将旧计时 RIR 当作剩余秒数或动态次数 RIR。单侧动作按每侧记录，余量不同使用现有分侧记录；不自动计算左右平均。替代时仅兼容余量类型传递目标，不继承实际余量。
+Exercise 可选 `weight_basis`：`plates_total_excluding_sled`（额外挂片总重量，不含滑架或起始阻力）或 `selected_stack`（插销配重刻度）。原通用腿举保持原 ID 和未知口径；新的两个变式独立 ID。历史动作归属修正时明确确认重量口径一致，不自动换算；不同变式不共享历史预填。壶铃提箱行走与哑铃变式独立 ID，均记录单只器械重量、每侧持续时间。

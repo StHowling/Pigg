@@ -6,6 +6,11 @@ import { completionErrors } from './workout.js';
 export function activityType(snapshot) {
   return snapshot.activity_type || catalog.find(e => e.id === snapshot.id)?.activity_type || 'strength';
 }
+// Reserve units follow the measurement, not whether an exercise uses weights.
+export function reserveKind(snapshot) {
+  if(activityType(snapshot)!=='strength')return null;
+  return ['duration','distance_duration'].includes(snapshot.tracking_type)?'tir':'rir';
+}
 export function workoutCounts(workout) {
   const result = {strength_work_sets:0,strength_warmup_sets:0,cardio_sets:0,cardio_duration_seconds:0,mobility_sets:0,mobility_duration_seconds:0,other_sets:0};
   for (const e of workout.exercises) for (const s of e.sets) {
@@ -24,7 +29,7 @@ export function workoutCounts(workout) {
 export function pendingConfirmations(workout) {
   return workout.exercises.flatMap(e => e.skipped ? [] : e.sets.flatMap((s,i) =>
     !s.completed && completionErrors(e,s).length === 0
-      ? [{exercise_instance_id:e.id,exercise_id:e.exercise_id,name:e.snapshot.name_zh || e.snapshot.name,set_id:s.id,set_number:i+1,set_type:s.set_type,rir:s.rir,has_rir:s.rir != null}]
+      ? [{exercise_instance_id:e.id,exercise_id:e.exercise_id,name:e.snapshot.name_zh || e.snapshot.name,set_id:s.id,set_number:i+1,set_type:s.set_type,rir:reserveKind(e.snapshot)==='rir'?s.rir:null,has_rir:reserveKind(e.snapshot)==='rir'&&s.rir!=null,time_in_reserve_seconds:reserveKind(e.snapshot)==='tir'?s.time_in_reserve_seconds??null:null}]
       : []));
 }
 // Completion timestamps are confirmation times, not observed exercise start times.

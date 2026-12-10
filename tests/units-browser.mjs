@@ -42,6 +42,18 @@ try{
  const barbell=page.locator('#view article').filter({has:page.getByRole('heading',{name:/杠铃卧推/})});
  assert.equal(await barbell.getByText('重量 lb',{exact:true}).count(),1);
  assert.equal(await barbell.getByText('单只重量 lb',{exact:true}).count(),0);
+ await add('单手壶铃提箱行走');
+ const carry=page.locator('#view article').filter({has:page.getByRole('heading',{name:/Suitcase Carry \(Kettlebell\)/})});
+ await carry.getByText('单只重量 lb',{exact:true}).waitFor();
+ assert.equal(await carry.getByRole('group',{name:'RIR',exact:true}).count(),0);
+ await carry.locator('[data-field="duration_seconds"]').fill('30');
+ await carry.locator('[data-field="weight"]').fill('44');
+ await carry.locator('[data-field="time_in_reserve_seconds"]').fill('5');await saved();
+ await carry.getByRole('button',{name:'确认完成',exact:true}).click();await saved();
+ const cs=(await stored()).find(e=>e.exercise_id==='exercise_d8edd06c4f22e9a81507461f').sets[0];
+ assert.equal(cs.time_in_reserve_seconds,5);assert.equal(cs.rir,null);assert.equal(cs.completed,true);
+ await add('挂片式腿举');await page.getByText('挂片总重（不含滑架） lb',{exact:true}).waitFor();
+ await add('插销式腿举');await page.getByText('配重刻度 lb',{exact:true}).waitFor();
  if(errors.length)throw new Error(errors.join('\n'));
  console.log('PASS: cardio mm:ss entry, bare minutes, invalid restore, single-implement weight label');
  await ctx.close();

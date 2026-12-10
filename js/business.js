@@ -1,5 +1,6 @@
 import {restTimerIsLinked} from './rest-timer.js';
 import { collections } from './validation.js';
+import {reserveKind} from './workout-review.js';
 export function businessErrors(data) {
   const errors = [];
   const check = (condition, path, message) => {
@@ -20,6 +21,8 @@ export function businessErrors(data) {
     check(Array.isArray(v.exercises), `plan_versions[${i}].exercises`, '必须为数组');
     for (const [j, e] of (v.exercises || []).entries()) {
       check(exercises.has(e.exercise_id), `plan_versions[${i}].exercises[${j}]`, '动作引用不存在');
+      const exercise=data.exercises.find(x=>x.id===e.exercise_id);
+      check(e.target_time_in_reserve_seconds==null || exercise && reserveKind(exercise)==='tir' && Number.isInteger(e.target_time_in_reserve_seconds) && e.target_time_in_reserve_seconds>=0, `plan_versions[${i}].exercises[${j}].target_time_in_reserve_seconds`, '仅计时力量动作可使用非负整数秒 TIR');
       check(e.target_weight == null || ['lb', 'kg'].includes(e.weight_unit), `plan_versions[${i}].exercises[${j}].weight_unit`, '目标重量必须包含单位');
       check(!e.target_rep_range || e.target_rep_range[0] <= e.target_rep_range[1], `plan_versions[${i}].exercises[${j}].target_rep_range`, '次数下限不得高于上限');
       check(Number.isInteger(e.target_sets) && e.target_sets > 0, `plan_versions[${i}].exercises[${j}].target_sets`, '必须为正整数');
@@ -41,6 +44,7 @@ export function businessErrors(data) {
         const q = `${p}.exercises[${j}].sets[${k}]`;
         check(typeof s.id === 'string' && s.id.length > 0, q + '.id', '必填');
         check([null, 0, 1, 2, 3, 4, '5+'].includes(s.rir), q + '.rir', '无效 RIR');
+        check(s.time_in_reserve_seconds==null || e.snapshot && reserveKind(e.snapshot)==='tir' && Number.isInteger(s.time_in_reserve_seconds) && s.time_in_reserve_seconds>=0, q + '.time_in_reserve_seconds', '仅计时力量动作可使用非负整数秒 TIR');
         check(['warmup', 'working'].includes(s.set_type), q + '.set_type', '无效组类型');
         check(typeof s.completed === 'boolean', q + '.completed', '必须为布尔值');
         check(s.completed ? date(s.completed_at) || s.completed_at === null && s.source?.completion_time_unknown === true : s.completed_at === null, q + '.completed_at', '完成标记和时间不一致');

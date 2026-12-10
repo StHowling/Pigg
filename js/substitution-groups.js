@@ -133,7 +133,9 @@ export const substitutionGroups = [
       "exercise_b43a944507a0deeda9c5c0ed",
       "exercise_0ec0cf9b788687b78cf50884",
       "exercise_aacf39aedcfc20215600ce79",
-      "exercise_31faba7140dde5bde906b9a3"
+      "exercise_31faba7140dde5bde906b9a3",
+      "exercise_0cbe4a7b605f30c508221aff",
+      "exercise_b37ee0e27879b81500b243b5"
     ]
   },
   {
@@ -217,7 +219,8 @@ export const substitutionGroups = [
     "label": "核心抗侧屈",
     "exercise_ids": [
       "exercise_24c1fd837c26f30f105611d7",
-      "exercise_3f870b3d9a77be1132d0a223"
+      "exercise_3f870b3d9a77be1132d0a223",
+      "exercise_d8edd06c4f22e9a81507461f"
     ]
   },
   {
