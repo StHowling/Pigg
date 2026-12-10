@@ -2717,6 +2717,75 @@
         "archived": false,
         "notes": "按同一台器械的配重口径记录；不同器械负重不可直接比较。",
         "catalog_version": 3
+      },
+      {
+        "id": "exercise_d8edd06c4f22e9a81507461f",
+        "name": "Suitcase Carry (Kettlebell)",
+        "name_en": "Suitcase Carry (Kettlebell)",
+        "name_zh": "单手壶铃提箱行走",
+        "aliases": [
+          "单手壶铃提箱行走",
+          "Suitcase Carry (Kettlebell)",
+          "壶铃提箱行走",
+          "Kettlebell Suitcase Carry"
+        ],
+        "equipment": "kettlebell",
+        "primary_muscles": [
+          "core"
+        ],
+        "secondary_muscles": [],
+        "tracking_type": "duration",
+        "laterality": "unilateral",
+        "archived": false,
+        "notes": "记录单只壶铃重量、每侧持续时间；左右余量不同可分侧录入。",
+        "catalog_version": 4,
+        "record_weight": true
+      },
+      {
+        "id": "exercise_0cbe4a7b605f30c508221aff",
+        "name": "Leg Press (Plate Loaded)",
+        "name_en": "Leg Press (Plate Loaded)",
+        "name_zh": "挂片式腿举",
+        "aliases": [
+          "挂片式腿举",
+          "Leg Press (Plate Loaded)",
+          "Plate Loaded Leg Press",
+          "挂片腿举"
+        ],
+        "equipment": "machine",
+        "primary_muscles": [
+          "quadriceps"
+        ],
+        "secondary_muscles": [],
+        "tracking_type": "weight_reps",
+        "laterality": "bilateral",
+        "archived": false,
+        "notes": "重量为所有额外挂片总重量，不含滑架自重、起始阻力或配重；空载记0。不同器械的滑架与传动差异不做换算。",
+        "catalog_version": 4,
+        "weight_basis": "plates_total_excluding_sled"
+      },
+      {
+        "id": "exercise_b37ee0e27879b81500b243b5",
+        "name": "Leg Press (Selectorized)",
+        "name_en": "Leg Press (Selectorized)",
+        "name_zh": "插销式腿举",
+        "aliases": [
+          "插销式腿举",
+          "Leg Press (Selectorized)",
+          "Selectorized Leg Press",
+          "配重片腿举"
+        ],
+        "equipment": "machine",
+        "primary_muscles": [
+          "quadriceps"
+        ],
+        "secondary_muscles": [],
+        "tracking_type": "weight_reps",
+        "laterality": "bilateral",
+        "archived": false,
+        "notes": "按器械配重刻度记录，不换算实际踏板阻力或挂片重量。",
+        "catalog_version": 4,
+        "weight_basis": "selected_stack"
       }
     ],
     "plans": [],

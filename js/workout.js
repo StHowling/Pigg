@@ -32,6 +32,7 @@ export function makeSet(index, type = 'working') {
     reps: null,
     rep_count_mode: 'total',
     rir: null,
+    time_in_reserve_seconds: null,
     duration_seconds: null,
     distance_meters: null,
     side: null,
