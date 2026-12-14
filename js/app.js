@@ -4,8 +4,9 @@ import {timerAfterSetChange,restTimerIsLinked,validRestSeconds,DEFAULT_REST_SECO
 import {chooseAction} from './dialogs.js';
 import {chooseExercise, matchesExercise, filterOptions, equipmentLabel, muscleLabel} from './exercises.js';
 import {hasPlanChanges, workoutStructure, originalStructure, planVersionFromWorkout} from './workout-plan.js';
-import {alternativesFor,canSubstitute,makeSubstitute,substitutionPlanSlot,permanentSubstitutionVersion,planProjection} from './substitutions.js';
+import {alternativesFor,canSubstitute,makeSubstitute,substitutionPlanSlot,permanentSubstitutionVersion,planProjection,substituteTarget} from './substitutions.js';
 import {setupUpdates} from './updates.js';
+import {editPlannedExercise,revisedPlanVersion} from './plan-editor.js';
 import {catalog, exerciseLabel} from './catalog.js';
 import { openDatabase, readAll, commitChanges } from './db.js';
 import { validatePackage, mergeData } from './validation.js';
@@ -129,6 +130,7 @@ function updateDraftBar() {
   $('#draft-state').textContent = draftText();
 }
 function render() {
+  const openPlans = new Set([...view.querySelectorAll('details.plan-exercises[open]')].map(x=>x.dataset.planId));
   const libraryState = $('#exercise-library') ? {open:$('#exercise-library').open,query:$('#exercise-search')?.value||'',equipment:$('#exercise-equipment')?.value||'',muscle:$('#exercise-muscle')?.value||'',status:$('#exercise-status')?.value||'active'} : null;
   const [page = 'home', recordId] = location.hash.slice(1).split('/');
   historyId = page === 'workout' && recordId ? recordId : null;
@@ -142,9 +144,9 @@ function render() {
   if (page === 'home' || page === '') {
     view.innerHTML = `<h1>开始训练</h1>${!data.settings[0]?.last_backup_at || Date.now() - Date.parse(data.settings[0].last_backup_at) > 7 * 86400000 ? '<p class="notice">建议导出完整备份，保护本机数据。<a href="#data">前往数据页</a></p>' : ''}${active() ? button('恢复 ' + esc(active().name), 'resume') : button('空白训练', 'start')}<div class="cards">${data.plan_versions.filter(v => !data.plans.find(p => p.id === v.plan_id)?.archived && currentVersion(v.plan_id) === v).map(v => button(esc(v.name), 'start', `data-id="${esc(v.id)}"`)).join('')}</div><h2>最近训练</h2>${historyList(data.workouts.filter(w => w.status === 'finished').sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)).slice(0, 5))}`;
   } else if (page === 'plans') {
-    view.innerHTML = `<h1>训练计划</h1><p>导入 JSON 或编辑后保存为新版本。数据包格式见 examples/training_plan.json。</p>${data.plans.map(p => {
+    view.innerHTML = `<h1>训练计划</h1><p>展开计划查看动作与目标，直接修改单个动作。保存生成新版本，不影响既有训练。JSON 导入仍然可用。</p>${data.plans.map(p => {
       const v = currentVersion(p.id);
-      return `<article><h2>${esc(v?.name || p.id)}</h2><p>${v?.exercises.length || 0} 个动作 · ${p.archived ? '已归档' : '使用中'}</p>${button('导出', 'export-plan', `data-id="${esc(p.id)}"`)}${button('编辑', 'edit-plan', `data-id="${esc(v?.id)}"`)}${button('复制', 'copy-plan', `data-id="${esc(v?.id)}"`)}${button('归档/恢复', 'archive', `data-id="${esc(p.id)}"`)}</article>`;
+      return `<article><h2>${esc(v?.name || p.id)}</h2><p>${v?.exercises.length || 0} 个动作 · ${p.archived ? '已归档' : '使用中'}</p>${v?planExerciseList(v,openPlans.has(p.id)):''}${button('导出', 'export-plan', `data-id="${esc(p.id)}"`)}${button('编辑 JSON', 'edit-plan', `data-id="${esc(v?.id)}"`)}${button('复制', 'copy-plan', `data-id="${esc(v?.id)}"`)}${button('归档/恢复', 'archive', `data-id="${esc(p.id)}"`)}</article>`;
     }).join('')}<label>上传计划 JSON 文件<input id="plan-file" type="file" accept=".json,application/json"></label><p>支持单个计划对象或导出的完整计划数据包。选择文件后校验并保存。</p><label>计划版本 JSON<textarea id="plan-json" rows="12">${esc(draft)}</textarea></label>${button('校验并保存计划', 'save-plan')}<p>全新计划填写 name、exercises，每个动作包含 exercise_id 和 target_sets。</p>`;
   } else if (page === 'workout') {
     const w = currentWorkout();
@@ -164,6 +166,16 @@ function render() {
   }
   if($('#exercise-library')){if(libraryState){$('#exercise-library').open=libraryState.open;$('#exercise-search').value=libraryState.query;$('#exercise-equipment').value=libraryState.equipment;$('#exercise-muscle').value=libraryState.muscle;$('#exercise-status').value=libraryState.status;}filterLibrary();}
   restUi?.render();
+}
+function planExerciseList(version,open) {
+  return `<details class="plan-exercises" data-plan-id="${esc(version.plan_id)}"${open?' open':''}><summary>查看与修改动作（${version.exercises.length}）</summary><div class="plan-exercise-list">${version.exercises.map((target,index)=>{
+    const exercise=data.exercises.find(e=>e.id===target.exercise_id);
+    if(!exercise)return `<p>${esc(target.exercise_id)}（动作定义缺失）</p>`;
+    const info=targetText({snapshot:exercise,target});
+    const extra=[target.warmup_sets?`热身 ${target.warmup_sets} 组`:'',target.target_reps!=null&&target.target_rep_range?`范围 ${target.target_rep_range.join('–')} 次`:'',target.rest_seconds==null&&activityType(exercise)==='strength'?'休息使用默认值':''].filter(Boolean).join(' · ');
+    const attrs=`data-id="${esc(version.id)}" data-e="${index}"`;
+    return `<div class="plan-exercise"><div><strong>${index+1}. ${esc(exerciseLabel(exercise))}</strong><p>${esc(info)}${extra?' · '+esc(extra):''}</p>${target.notes?`<small>${esc(target.notes)}</small>`:''}</div><div class="plan-exercise-actions">${button('修改','edit-plan-target',attrs+' aria-label="修改 '+esc(exercise.name_zh||exercise.name)+' 目标"')}${button('更换','replace-plan-target',attrs+' aria-label="更换 '+esc(exercise.name_zh||exercise.name)+'"')}</div></div>`;
+  }).join('')}</div></details>`;
 }
 function field(label, key, value) {
   return `<label>${label}<input type="number" min="0" inputmode="decimal" data-field="${key}" value="${esc(value)}"></label>`;
@@ -614,9 +626,36 @@ view.addEventListener('click', async event => {
       selected.profile = [];
       selected.settings = [];
       download(packageData('plan', selected));
+    } else if (action === 'edit-plan-target' || action === 'replace-plan-target') {
+      const base=data.plan_versions.find(v=>v.id===b.dataset.id);
+      if(!base||currentVersion(base.plan_id)?.id!==base.id)throw new Error('计划已有更新，请重新打开');
+      const index=Number(b.dataset.e),original=base.exercises[index];
+      if(!original)throw new Error('计划动作不存在');
+      const source=data.exercises.find(e=>e.id===original.exercise_id);
+      let exercise=source,target=structuredClone(original);
+      if(action==='replace-plan-target'){
+        const choice=await chooseExercise(data.exercises,base.exercises.map(t=>({snapshot:data.exercises.find(e=>e.id===t.exercise_id)})),{position:index,replace:true});
+        if(!choice||choice.exerciseId===source.id)return;
+        exercise=data.exercises.find(e=>e.id===choice.exerciseId&&!e.archived);
+        if(!exercise)throw new Error('动作不存在或已归档');
+        target=substituteTarget(original,source,exercise,original);
+        if(Object.hasOwn(original,'order'))target.order=original.order;
+      }
+      const replacing=exercise.id!==source.id;
+      const saved=await editPlannedExercise(exercise,target,{defaultUnit:data.profile[0]?.weight_unit||'lb',title:replacing?'确认更换计划动作（重量需重新设定）':'修改动作目标',onSave:async updated=>{
+        if(location.hash!=='#plans'||currentVersion(base.plan_id)?.id!==base.id)throw new Error('计划已有更新或已离开计划页，请重新打开');
+        const version=revisedPlanVersion(base,index,updated);
+        if(!version)return;
+        const next=structuredClone(data);next.plan_versions.push(version);
+        const errors=[...validateSchema(packageData('backup',next),schema),...businessErrors(next)];
+        if(errors.length)throw new Error(errors.join('；'));
+        data=next;await save();
+      }});
+      if(saved)render();
     } else if (action === 'edit-plan') {
       draft = JSON.stringify(data.plan_versions.find(v => v.id === b.dataset.id), null, 2);
       render();
+      $('#plan-json').focus();
     } else if (action === 'copy-plan') {
       const v = structuredClone(data.plan_versions.find(v => v.id === b.dataset.id));
       delete v.id;
@@ -624,6 +663,7 @@ view.addEventListener('click', async event => {
       v.name += ' 副本';
       draft = JSON.stringify(v, null, 2);
       render();
+      $('#plan-json').focus();
     } else if (action === 'archive') {
       const p = data.plans.find(p => p.id === b.dataset.id);
       p.archived = !p.archived;
