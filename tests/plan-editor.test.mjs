@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {catalog} from '../js/catalog.js';
-import {targetFields,updateTarget,revisedPlanVersion} from '../js/plan-editor.js';
+import {targetFields,updateTarget,revisedPlanVersion,revisedPlanStructure} from '../js/plan-editor.js';
 const press=catalog.find(e=>e.name==='Chest Press (Machine)'),carry=catalog.find(e=>e.name==='Suitcase Carry (Kettlebell)');
 test('edit only selected fields and create a new immutable plan version',()=>{
  const target={exercise_id:press.id,target_sets:2,target_weight:45,weight_unit:'lb',target_reps:12,target_rep_range:[8,12],rest_seconds:90,notes:'keep',custom:{a:1}};
@@ -24,4 +24,24 @@ test('blank targets, zero rest, paired rep range and timed reserve semantics',()
  assert.ok(targetFields(carry,timed).some(f=>f.key==='target_time_in_reserve_seconds'));assert.ok(!targetFields(carry,timed).some(f=>f.key==='target_rir'));
  assert.equal(updateTarget(timed,carry,{target_time_in_reserve_seconds:'5'}).target_time_in_reserve_seconds,5);
  assert.throws(()=>updateTarget(timed,carry,{target_time_in_reserve_seconds:'2.5'}),/TIR/);
+});
+
+test('insert, reorder and delete planned exercises without mutating prior versions',()=>{
+ const a={exercise_id:press.id,target_sets:2,target_weight:45,weight_unit:'lb',order:0,custom:{a:1}},b={exercise_id:'row',target_sets:3,order:1,rest_seconds:120};
+ const base={id:'base',plan_id:'p',name:'Day A',created_at:'2026-12-14T00:00:00Z',exercises:[a,b],notes:'keep'};
+ const before=structuredClone(base);
+ const target={exercise_id:carry.id,target_sets:2,target_duration:30};
+ const added=revisedPlanStructure(base,'insert',1,target);
+ assert.deepEqual(added.exercises.map(e=>[e.exercise_id,e.order]),[[a.exercise_id,0],[carry.id,1],[b.exercise_id,2]]);
+ assert.equal(added.exercises[1].target_duration,30);assert.equal(added.exercises[1].target_weight,undefined);assert.equal(added.notes,'keep');
+ assert.deepEqual(added.exercises[0],a);assert.deepEqual(added.exercises[2],{...b,order:2});
+ const moved=revisedPlanStructure(added,'up',1);
+ assert.deepEqual(moved.exercises.map(e=>e.exercise_id),[carry.id,a.exercise_id,b.exercise_id]);
+ assert.equal(revisedPlanStructure(moved,'up',0),null);
+ const deleted=revisedPlanStructure(moved,'delete',0);
+ assert.deepEqual(deleted.exercises,base.exercises);assert.deepEqual(base,before);
+ assert.ok(Date.parse(deleted.created_at)>Date.parse(moved.created_at));
+ const empty=revisedPlanStructure(revisedPlanStructure(base,'delete',1),'delete',0);
+ assert.deepEqual(empty.exercises,[]);assert.equal(revisedPlanStructure(empty,'insert',0,target).exercises.length,1);
+ assert.throws(()=>revisedPlanStructure(base,'insert',1,{exercise_id:carry.id,target_sets:0}),/工作组数/);
 });

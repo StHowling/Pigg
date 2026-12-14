@@ -71,6 +71,26 @@ export function revisedPlanVersion(base,index,target,now=Date.now()){
   return next;
 }
 
+// Structural edits use array position as the source of truth. If an existing
+// plan carries explicit order metadata, keep it consistent with that position.
+export function revisedPlanStructure(base,operation,index,target=null,now=Date.now()){
+  const exercises=structuredClone(base.exercises),length=exercises.length;
+  if(!Number.isInteger(index)||index<0||index>(operation==='insert'?length:length-1))throw Error('计划动作位置无效');
+  if(operation==='insert'){
+    if(!target||typeof target.exercise_id!=='string'||!target.exercise_id||!Number.isInteger(target.target_sets)||target.target_sets<1)throw Error('新增动作必须指定动作和工作组数');
+    exercises.splice(index,0,structuredClone(target));
+  }else if(operation==='delete'){
+    exercises.splice(index,1);
+  }else if(operation==='up'||operation==='down'){
+    const to=index+(operation==='up'?-1:1);
+    if(to<0||to>=length)return null;
+    [exercises[index],exercises[to]]=[exercises[to],exercises[index]];
+  }else throw Error('未知计划编排操作');
+  if(base.exercises.some(e=>Object.hasOwn(e,'order')))exercises.forEach((e,i)=>{e.order=i;});
+  if(canonical(exercises)===canonical(base.exercises))return null;
+  return {...structuredClone(base),id:id(),created_at:new Date(Math.max(now,Date.parse(base.created_at)+1)).toISOString(),exercises};
+}
+
 // Form is deliberately local to the dialog: no workout is created or mutated,
 // and no writes occur before Save. Validation errors leave the form intact.
 export function editPlannedExercise(exercise,target,{defaultUnit='lb',onSave,title='修改动作目标'}={}){
