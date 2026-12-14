@@ -201,3 +201,6 @@ input[aria-invalid=true]{border-color:var(--danger);outline-color:var(--danger)}
 .list-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:20px 0 0;padding-top:14px;border-top:1px solid var(--line-strong)}
 .list-head h2{margin:0}
 #history-count{font-size:.875rem;color:var(--muted)}
+
+/* Compact, inline plan preview and focused per-exercise editing. */
+.plan-exercises{margin:10px 0 12px}.plan-exercises>summary{cursor:pointer;min-height:44px;padding:12px 0;font-weight:600}.plan-exercise{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:8px;justify-content:space-between;align-items:flex-start}.plan-exercise>div:first-child{min-width:0;flex:1;overflow-wrap:anywhere}.plan-exercise strong{font-size:.875rem}.plan-exercise p,.plan-exercise small{font-size:.8rem;color:var(--muted);margin:3px 0}.plan-exercise-actions{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}.plan-exercise-actions button{min-height:44px;padding:5px 8px;font-size:.8rem}.plan-target-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.plan-target-grid label{min-width:0}.plan-target-notes{grid-column:1/-1}.plan-target-error:not(:empty){color:var(--danger);white-space:pre-line}.plan-target-error:empty{display:none}

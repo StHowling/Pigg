@@ -334,7 +334,7 @@ try {
   // Make a known prior performance, then choose both prefill modes through the UI.
   await page.getByRole('link',{name:'首页',exact:true}).click();await page.getByRole('heading',{name:'开始训练'}).waitFor();await page.getByRole('button',{name:/恢复/}).click();
   await page.locator('[data-field="weight"]').first().fill('200');await page.locator('[data-field="reps"]').first().fill('10');await page.getByRole('button',{name:'确认完成',exact:true}).first().click();await page.getByText('✓ 已完成',{exact:false}).first().waitFor();await page.getByRole('button',{name:'结束训练',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'保存并结束训练',exact:true}).click();await page.getByRole('heading',{name:'训练历史',exact:true}).waitFor();
-  await page.getByRole('link',{name:'计划',exact:true}).click();await page.locator('article').filter({has:page.getByRole('heading',{name:'Day A',exact:true})}).getByRole('button',{name:'编辑',exact:true}).click();
+  await page.getByRole('link',{name:'计划',exact:true}).click();await page.locator('article').filter({has:page.getByRole('heading',{name:'Day A',exact:true})}).getByRole('button',{name:'编辑 JSON',exact:true}).click();
   const revised=JSON.parse(await page.locator('#plan-json').inputValue());Object.assign(revised.exercises[0],{target_weight:90,weight_unit:'lb',target_reps:8});await page.locator('#plan-json').fill(JSON.stringify(revised));await page.getByRole('button',{name:'校验并保存计划',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#plan-json').value==='');
   await page.getByRole('link',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'Day A',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();assert.equal((await snapshot()).workouts.filter(w=>w.status==='active').length,0);
   await page.getByRole('button',{name:'Day A',exact:true}).click();await page.getByRole('button',{name:'使用计划目标',exact:true}).click();await page.locator('legend').first().waitFor();assert.equal(await page.locator('[data-field="weight"]').first().inputValue(),'90');assert.equal(await page.locator('[data-field="reps"]').first().inputValue(),'8');
@@ -374,6 +374,29 @@ try {
   assert.ok((await snapshot()).workouts.find(w=>w.status==='active').exercises.flatMap(e=>e.sets).every(s=>!s.completed));
   await page.getByRole('button',{name:'放弃本次录入',exact:true}).click();await page.getByRole('heading',{name:'开始训练',exact:true}).waitFor();
   console.log('PASS: contextual insert, position choice, search/filters, replacement, per-workout edits, immutable plan sync, finish/cancel/discard, offline picker, compact analysis and pending-set review');
+  // Direct plan editing does not create a workout and only revises one target.
+  await page.getByRole('link',{name:'计划',exact:true}).click();
+  const card=page.locator('article').filter({has:page.getByRole('heading',{name:'Day A',exact:true})});
+  await card.locator('summary').click();
+  const edit=card.locator('[data-action="edit-plan-target"]').first();
+  const beforeEdit=await snapshot();
+  await edit.click();
+  await page.locator('#plan-target-editor [name="rest_seconds"]').fill('180');
+  await page.locator('#plan-target-editor').getByRole('button',{name:'取消',exact:true}).click();
+  assert.deepEqual(await snapshot(),beforeEdit);
+  await edit.click();
+  await page.locator('#plan-target-editor [name="rest_seconds"]').fill('180');
+  await page.locator('#plan-target-editor').getByRole('button',{name:'保存计划新版本',exact:true}).click();
+  await page.locator('#plan-target-editor').waitFor({state:'detached'});
+  const afterEdit=await snapshot();
+  const edited=afterEdit.plan_versions.find(v=>!beforeEdit.plan_versions.some(old=>old.id===v.id));
+  assert.equal(afterEdit.plan_versions.length,beforeEdit.plan_versions.length+1);
+  assert.equal(edited.exercises[0].rest_seconds,180);
+  assert.deepEqual(edited.exercises.slice(1),newVersion.exercises.slice(1));
+  assert.deepEqual(afterEdit.workouts,beforeEdit.workouts);
+  assert.deepEqual(afterEdit.plan_versions.find(v=>v.id===newVersion.id),newVersion);
+  assert.equal(await card.locator('details').evaluate(el=>el.open),true);
+  console.log('PASS: visual plan preview, cancel, immutable per-exercise edit without creating a workout');
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('PASS: recording, refresh recovery, history, mobile width, plan import/idempotency, transaction rollback, editor lock, offline plan start, backup/restore equality, malformed JSON preservation');
   await context.close();

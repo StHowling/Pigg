@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.1.16';
+export const APP_VERSION = '0.1.17';
 export async function setupUpdates({beforeReload, onError}) {
   let panel = document.querySelector('#updates');
   if (!panel) {
