@@ -204,3 +204,6 @@ input[aria-invalid=true]{border-color:var(--danger);outline-color:var(--danger)}
 
 /* Compact, inline plan preview and focused per-exercise editing. */
 .plan-exercises{margin:10px 0 12px}.plan-exercises>summary{cursor:pointer;min-height:44px;padding:12px 0;font-weight:600}.plan-exercise{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:8px;justify-content:space-between;align-items:flex-start}.plan-exercise>div:first-child{min-width:0;flex:1;overflow-wrap:anywhere}.plan-exercise strong{font-size:.875rem}.plan-exercise p,.plan-exercise small{font-size:.8rem;color:var(--muted);margin:3px 0}.plan-exercise-actions{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}.plan-exercise-actions button{min-height:44px;padding:5px 8px;font-size:.8rem}.plan-target-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.plan-target-grid label{min-width:0}.plan-target-notes{grid-column:1/-1}.plan-target-error:not(:empty){color:var(--danger);white-space:pre-line}.plan-target-error:empty{display:none}
+
+/* Keep the name and targets full width, with compact wrapping action controls below. */
+.plan-exercise{display:block}.plan-exercise-actions{justify-content:flex-start;margin-top:6px}.plan-exercise-actions button{flex:0 0 auto}.plan-exercises>button{margin-top:10px;min-height:44px}
