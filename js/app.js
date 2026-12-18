@@ -3,7 +3,7 @@ import {activityType, reserveKind, workoutCounts, pendingConfirmations, completi
 import {timerAfterSetChange,restTimerIsLinked,validRestSeconds,DEFAULT_REST_SECONDS} from './rest-timer.js';
 import {chooseAction} from './dialogs.js';
 import {chooseExercise, matchesExercise, filterOptions, equipmentLabel, muscleLabel} from './exercises.js';
-import {hasPlanChanges, workoutStructure, originalStructure, planVersionFromWorkout} from './workout-plan.js';
+import {historyCorrections, correctedPlanVersion, hasPlanChanges, workoutStructure, originalStructure, planVersionFromWorkout} from './workout-plan.js';
 import {alternativesFor,canSubstitute,makeSubstitute,substitutionPlanSlot,permanentSubstitutionVersion,planProjection,substituteTarget} from './substitutions.js';
 import {setupUpdates} from './updates.js';
 import {editPlannedExercise,revisedPlanVersion,revisedPlanStructure} from './plan-editor.js';
@@ -120,8 +120,15 @@ async function persistWorkout(w) {
   }
   await save();
 }
+function correctionOptions(record) {
+  const base = data.plan_versions.find(v => v.id === record.plan_version_id);
+  const latest = base && currentVersion(base.plan_id);
+  const changes = historyCorrections(record, latest).filter(({to}) =>
+    data.exercises.some(e => e.id === to && !e.archived));
+  return {latest, changes};
+}
 function draftBar() {
-  return `<div id="draft-bar" class="draft-bar" role="region" aria-label="历史记录修改" ${draftDirty() ? '' : 'hidden'}><p id="draft-state">${draftText()}</p>${button(historyBase ? '放弃修改' : '放弃补录', 'discard-history')}${button('保存修改', 'save-history')}</div>`;
+  return `<div id="draft-bar" class="draft-bar" role="region" aria-label="历史记录修改" ${draftDirty() ? '' : 'hidden'}><p id="draft-state">${draftText()}</p>${button(historyBase ? '放弃修改' : '放弃补录', 'discard-history')}${button('保存修改', 'save-history')}${correctionOptions(historyDraft).changes.length ? button('保存并同步修正动作', 'sync-history') : ''}</div>`;
 }
 function updateDraftBar() {
   const bar = $('#draft-bar');
@@ -155,7 +162,7 @@ function render() {
       return;
     }
     const editingHistory = w === historyDraft;
-    view.innerHTML = `<h1>${esc(w.name)}</h1>${editingHistory ? '<p>修改历史记录后点击「保存修改」才会写入，保存前可随时放弃。</p>' : ''}${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>${esc(workoutSummary(w))}${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${editingHistory && historyBase ? `<div class="export-row">${button('复制本次精简分析 JSON', 'copy-workout-analysis')}${button('导出本次分析数据', 'export-workout-analysis')}</div>` : ''}${completionTimeline(w)}${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${esc(trackingLabel(e.snapshot))} · ${esc(activityTypeLabel(e.snapshot))}</p>${countRule(e) ? `<p class="count-rule">${esc(countRule(e))}</p>` : ''}${e.substitution?`<p class="notice">器械替代 · ${e.substitution.scope==='session'?'仅本次训练':'已单独更新计划'} · 原动作 ${esc(exerciseLabel(e.substitution.plan_snapshot))}</p>`:''}${w.status==='active'&&canSubstitute(e)&&alternativesFor(e.snapshot,data.exercises).length?button('器械占用 · 推荐替代','suggest-ex',`data-e="${ei}"`):''}${e.target ? `<p>${e.target.exercise_id && e.target.exercise_id!==e.exercise_id?'原计划目标':'目标'}：${esc(targetText(e))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('下移', 'move-ex-down', `data-e="${ei}"`)}${button('在此后添加动作', 'insert-ex', `data-e="${ei}"`)}${button('替换动作', 'replace-ex', `data-e="${ei}"`)}${w.status==='finished'?button('修正动作归属（保留组）','correct-ex',`data-e="${ei}"`):''}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish')+button('放弃本次录入','discard')+(hasPlanChanges(data,w)?button('按本次编排更新计划','sync-plan'):'') : button('返回历史', 'history')}${editingHistory ? draftBar() : ''}`;
+    view.innerHTML = `<h1>${esc(w.name)}</h1>${editingHistory ? '<p>修改历史记录后点击「保存修改」才会写入，保存前可随时放弃。</p>' : ''}${w.prefill_mode?`<p>本次预填：${w.prefill_mode==='history_first'?'上次表现优先':'计划目标优先'}</p>`:''}<p>${esc(workoutSummary(w))}${w.ended_at ? ' · ' + Math.max(0, Math.round((Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000)) + ' 分钟' : ''}</p>${w.status === 'finished' ? `<label>开始时间（带时区）<input id="started-at" value="${esc(w.started_at)}"></label><label>结束时间（带时区）<input id="ended-at" value="${esc(w.ended_at)}"></label>` : ''}<p>${esc(when(w.started_at))}${w.ended_at ? ' → ' + esc(when(w.ended_at)) : ''}</p>${editingHistory && historyBase ? `<div class="export-row">${button('复制本次精简分析 JSON', 'copy-workout-analysis')}${button('导出本次分析数据', 'export-workout-analysis')}${correctionOptions(w).changes.length ? button('同步修正动作到计划', 'sync-history') : ''}</div>` : ''}${completionTimeline(w)}${w.exercises.map((e, ei) => `<article${e.skipped ? ' class="is-skipped"' : ''}><h2>${esc(exerciseLabel(e.snapshot))} ${e.skipped ? '（已跳过）' : ''}</h2><p>${esc(trackingLabel(e.snapshot))} · ${esc(activityTypeLabel(e.snapshot))}</p>${countRule(e) ? `<p class="count-rule">${esc(countRule(e))}</p>` : ''}${e.substitution?`<p class="notice">器械替代 · ${e.substitution.scope==='session'?'仅本次训练':'已单独更新计划'} · 原动作 ${esc(exerciseLabel(e.substitution.plan_snapshot))}</p>`:''}${w.status==='active'&&canSubstitute(e)&&alternativesFor(e.snapshot,data.exercises).length?button('器械占用 · 推荐替代','suggest-ex',`data-e="${ei}"`):''}${e.target ? `<p>${e.target.exercise_id && e.target.exercise_id!==e.exercise_id?'原计划目标':'目标'}：${esc(targetText(e))}</p>` : ''}<div class="sets">${e.sets.map((s, si) => setRow(e, s, ei, si)).join('')}</div>${button('添加组', 'add-set', `data-e="${ei}"`)}${button('上移', 'move-ex', `data-e="${ei}"`)}${button('下移', 'move-ex-down', `data-e="${ei}"`)}${button('在此后添加动作', 'insert-ex', `data-e="${ei}"`)}${button('替换动作', 'replace-ex', `data-e="${ei}"`)}${w.status==='finished'?button('修正动作归属（保留组）','correct-ex',`data-e="${ei}"`):''}${button('跳过/恢复', 'skip', `data-e="${ei}"`)}${button('删除动作', 'delete-ex', `data-e="${ei}"`)}</article>`).join('')}${button('添加动作', 'add-ex')}<label>训练备注<textarea id="notes">${esc(w.notes)}</textarea></label>${w.status === 'active' ? button('结束训练', 'finish')+button('放弃本次录入','discard')+(hasPlanChanges(data,w)?button('按本次编排更新计划','sync-plan'):'') : button('返回历史', 'history')}${editingHistory ? draftBar() : ''}`;
   } else if (page === 'history') {
     const f = historyFilter;
     // Three zones: page action, a collapsible filter panel that states what it filters, and the results.
@@ -443,6 +450,16 @@ view.addEventListener('click', async event => {
       historyDraft = record;
       historyBase = null;
       location.hash = 'workout/' + record.id;
+    } else if (action === 'sync-history') {
+      const {latest, changes} = correctionOptions(w);
+      if (!changes.length) return;
+      const label = id => exerciseLabel(data.exercises.find(e => e.id === id));
+      const summary = changes.map(({from,to}) => label(from)+' → '+label(to)).join('\n');
+      const choice = await chooseAction({id:'history-plan-options', title:'确认同步到 '+latest.name,
+        message:summary+'\n\n同时保存历史修改。仅替换以上动作，保留最新计划的顺序、组数和其他目标，清除被替换动作的目标重量。下次可选择「继承上次表现」。',
+        choices:[{value:'sync',label:'保存计划新版本'},{value:null,label:'取消'}]});
+      if (!choice || historyDraft !== w || latest !== currentVersion(latest.plan_id)) return;
+      await saveHistoryDraft(correctedPlanVersion(latest, changes));
     } else if (action === 'save-history') {
       await saveHistoryDraft();
     } else if (action === 'discard-history') {
@@ -528,17 +545,28 @@ view.addEventListener('click', async event => {
         await persistWorkout(w);
         render();
       }
-    } else if (action === 'move-ex') {
-      if (ei > 0) [w.exercises[ei - 1], w.exercises[ei]] = [w.exercises[ei], w.exercises[ei - 1]];
+    } else if (action === 'move-ex' || action === 'move-ex-down') {
+      const dest = ei + (action === 'move-ex' ? -1 : 1);
+      if (!w.exercises[dest]) return;
+      [w.exercises[ei], w.exercises[dest]] = [w.exercises[dest], ex];
+      // Keep the long workout page mounted and its indices in sync even
+      // while IndexedDB is writing. A second tap must hit the moved set.
+      const cards = view.querySelectorAll(':scope > article');
+      const first = Math.min(ei, dest);
+      cards[first].before(cards[first+1]);
+      for (const index of [ei,dest]) {
+        cards[index].querySelectorAll('[data-e]').forEach(el => el.dataset.e = String(index === ei ? dest : ei));
+      }
+      if (w.status === 'active') {
+        view.querySelector('[data-action="sync-plan"]')?.remove();
+        if (hasPlanChanges(data,w)) view.insertAdjacentHTML('beforeend',button('按本次编排更新计划','sync-plan'));
+        restUi?.render();
+      }
       await persistWorkout(w);
-      render();
     } else if (action === 'skip') {
       ex.skipped = !ex.skipped;
       await persistWorkout(w);
       render();
-    } else if (action === 'move-ex-down') {
-      if(ei<w.exercises.length-1)[w.exercises[ei],w.exercises[ei+1]]=[w.exercises[ei+1],w.exercises[ei]];
-      await persistWorkout(w);render();
     } else if (action === 'suggest-ex') {
       if(w.status!=='active'||!canSubstitute(ex))throw new Error('仅支持尚未完成组、未分侧记录的动作；已完成组请保留，再添加替代动作');
       const candidates=alternativesFor(ex.snapshot,data.exercises);
@@ -919,7 +947,7 @@ function filterLibrary(){
  $('#exercise-count').textContent=`找到 ${count} 个动作`;
 }
 // Commit the history draft as one validated write; on failure the draft stays for correction.
-async function saveHistoryDraft() {
+async function saveHistoryDraft(version = null) {
   const record = historyDraft;
   if (!record) return;
   const date = v => typeof v === 'string' && /(Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
@@ -927,13 +955,20 @@ async function saveHistoryDraft() {
   if (Date.parse(record.ended_at) < Date.parse(record.started_at) && record.source?.time_anomaly !== true) throw new Error('结束时间不得早于开始时间');
   const next = structuredClone(data),
     index = next.workouts.findIndex(w => w.id === record.id);
-  if (index < 0) next.workouts.push(structuredClone(record));
-  else next.workouts[index] = structuredClone(record);
+  const saved = structuredClone(record);
+  if (version) {
+    next.plan_versions.push(version);
+    saved.plan_sync_version_id = version.id;
+    saved.plan_sync_structure = originalStructure(version);
+  }
+  if (index < 0) next.workouts.push(saved);
+  else next.workouts[index] = saved;
   const errors = [...validateSchema(packageData('backup', next), schema), ...businessErrors(next)];
   if (errors.length) throw new Error(errors.join('\n'));
   data = next;
   await save();
-  historyBase = JSON.stringify(record);
+  historyDraft = structuredClone(saved);
+  historyBase = JSON.stringify(saved);
   status.textContent = '已保存修改';
   render();
 }

@@ -142,6 +142,26 @@ try {
   }).click();
   await waitState('暂停');
   const warmupTimer = await timer();
+  await page.locator('[data-action="insert-ex"]').click();
+  await page.locator('#picker-query').fill('face pull');
+  await page.locator('#picker-results button').first().click();
+  const cards = page.locator('#view > article');
+  await cards.nth(1).waitFor();
+  const original = await cards.first().elementHandle();
+  for (const [action, index] of [['move-ex-down', 1], ['move-ex', 0]]) {
+    await original.$eval('[data-action="' + action + '"]', b => b.click());
+    await waitState('暂停');
+    assert.equal(await original.evaluate(el => el.isConnected), true);
+    assert.equal(await cards.nth(index).locator('fieldset').first().getAttribute('data-e'), String(index));
+    assert.equal((await timer()).id, warmupTimer.id);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    assert.ok(await page.locator('#rest-panel').evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return getComputedStyle(el).position === 'fixed' && rect.bottom <= innerHeight && rect.bottom >= innerHeight - 12;
+    }));
+  }
+  await cards.nth(1).locator('[data-action="delete-ex"]').evaluate(b => b.click());
+  await cards.nth(1).waitFor({state:'detached'});
   assert.equal(warmupTimer.duration_seconds, 90);
   assert.equal(warmupTimer.set_id, (await snapshot()).workouts.find(w => w.status === 'active').exercises[0].sets[0].id);
   await page.getByRole('button', {
