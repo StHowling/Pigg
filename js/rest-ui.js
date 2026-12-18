@@ -100,7 +100,15 @@ export function mountRestTimer({
     } catch {}
   }
   function resize() {
-    document.documentElement.style.setProperty('--rest-panel-space', panel.classList.contains('is-timing') && !panel.hidden ? `${Math.ceil(panel.getBoundingClientRect().height) + 12}px` : '0px');
+    // Mobile keyboards can shrink/pan the visible viewport while fixed
+    // elements still use the layout viewport. Re-anchor after layout changes.
+    const viewport = window.visualViewport;
+    const pinned = panel.classList.contains('is-timing') && !panel.hidden;
+    const gap = pinned && viewport && viewport.scale === 1
+      ? Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)) : 0;
+    panel.style.bottom = gap ? gap + 'px' : '';
+    const space = pinned ? Math.ceil(panel.getBoundingClientRect().height) + 12 + gap : 0;
+    document.documentElement.style.setProperty('--rest-panel-space', space + 'px');
   }
   function setText(element, value) {
     if (element.textContent !== value) element.textContent = value;
@@ -209,6 +217,8 @@ export function mountRestTimer({
   const interval = setInterval(() => tick().catch(onError), 500);
   document.addEventListener('visibilitychange', () => tick().catch(onError));
   window.addEventListener('pageshow', () => tick().catch(onError));
+  window.visualViewport?.addEventListener('resize', resize);
+  window.visualViewport?.addEventListener('scroll', resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(panel);
   render();
   tick().catch(onError);
@@ -224,6 +234,8 @@ export function mountRestTimer({
     },
     dispose: () => {
       clearInterval(interval);
+      window.visualViewport?.removeEventListener('resize', resize);
+      window.visualViewport?.removeEventListener('scroll', resize);
       syncWakeLock(false);
       panel.remove();
       document.documentElement.style.setProperty('--rest-panel-space', '0px');

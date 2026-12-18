@@ -66,3 +66,35 @@ export function planVersionFromWorkout(data, workout) {
     exercises
   };
 }
+
+// Only propagate unambiguous corrections. A historical workout can have a
+// different order, set counts and temporary substitutions from today's plan.
+export function historyCorrections(workout, latest) {
+  if (!latest) return [];
+  const changes = [];
+  for (const instance of workout.exercises) {
+    const prior = instance.exercise_corrections;
+    if (!prior?.length || instance.substitution?.scope === 'session') continue;
+    const to = instance.exercise_id;
+    const matches = latest.exercises.filter(t => prior.some(p => p.exercise_id === t.exercise_id));
+    if (matches.length !== 1 || latest.exercises.some(t => t.exercise_id === to)) continue;
+    const from = matches[0].exercise_id;
+    if (workout.exercises.some(e => e !== instance && (e.exercise_id === from || e.exercise_id === to ||
+        e.exercise_corrections?.some(p => p.exercise_id === from)))) continue;
+    changes.push({from, to});
+  }
+  return changes;
+}
+
+export function correctedPlanVersion(latest, changes) {
+  const version = structuredClone(latest);
+  version.id = id();
+  version.created_at = new Date(Math.max(Date.now(), Date.parse(latest.created_at) + 1)).toISOString();
+  for (const {from, to} of changes) {
+    const target = version.exercises.find(t => t.exercise_id === from);
+    target.exercise_id = to;
+    // A different machine may have a different load convention.
+    delete target.target_weight;
+  }
+  return version;
+}
