@@ -1,3 +1,4 @@
+import {paused} from './workout-time.js';
 import { createRestTimer, remainingRestMs, pauseRestTimer, resumeRestTimer, adjustRestTimer, finishExpiredRest, formatRestTime, restSeconds, validRestSeconds } from './rest-timer.js';
 export function mountRestTimer({
   getData,
@@ -12,7 +13,7 @@ export function mountRestTimer({
   document.querySelector('nav').after(panel);
   const find = selector => panel.querySelector(selector);
   const settings = () => getData().settings[0];
-  const workout = () => getData().workouts.find(w => w.status === 'active');
+  const workout = () => getData().workouts.find(w => w.status === 'active' && !paused(w));
   let audio = null,
     expiryBusy = false,
     lastWorkoutId = null,

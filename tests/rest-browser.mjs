@@ -229,6 +229,23 @@ try {
   }).click();
   await waitState('idle');
   assert.equal(await timer(), null);
+  // A workout pause ends rest and stays open through reload.
+  await page.locator('#rest-start').click();
+  await waitState('暂停');
+  await page.locator('[data-action="pause-workout"]').last().click();
+  await page.locator('#pause-note').fill('回家');
+  await page.waitForFunction(() => document.querySelector('#status').textContent === '已保存');
+  assert.equal(await timer(),null);
+  await page.clock.fastForward(60000);
+  await page.reload();
+  assert.equal(await page.locator('#pause-note').inputValue(),'回家');
+  assert.ok(await page.locator('[data-action="done"]').first().isDisabled());
+  assert.ok(await page.locator('#rest-panel').isHidden());
+  await page.locator('[data-action="resume-workout"]').first().click();
+  await waitState('idle');
+  assert.ok(await page.locator('[data-action="done"]').first().isEnabled());
+  const gap = (await snapshot()).workouts.find(w => w.status === 'active').pause_intervals[0];
+  assert.ok(Date.parse(gap.ended_at)-Date.parse(gap.started_at)>=60000);
   await page.locator('#rest-duration').fill('1');
   await page.locator('#rest-start').click();
   await waitState('暂停');
