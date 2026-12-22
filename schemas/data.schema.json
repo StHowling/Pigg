@@ -597,6 +597,18 @@
             "$ref": "#/$defs/instance"
           }
         },
+        "pause_intervals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["started_at", "ended_at"],
+            "properties": {
+              "started_at": {"type": "string"},
+              "ended_at": {"type": ["string", "null"]},
+              "notes": {"type": "string"}
+            }
+          }
+        },
         "prefill_mode": {
           "enum": [
             "history_first",

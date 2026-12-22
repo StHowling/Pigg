@@ -1,3 +1,4 @@
+import {workoutTime} from './workout-time.js';
 import { catalog } from './catalog.js';
 import { completionErrors } from './workout.js';
 
@@ -60,7 +61,7 @@ export function reassignHistoricalExercise(instance, exercise, now = new Date().
 // Analysis annotations live outside data so that the full export remains merge-compatible.
 // Compact copies omit duplicated historical reference payloads, never current observations.
 export function analysisMetadata(workouts, compact = false) {
-  return {compact, completion_time_semantics:'confirmation_time_not_execution_start',exercise_array_semantics:'editable_list_order',workouts:workouts.map(w=>({workout_id:w.id,counts:workoutCounts(w),completion_sequence:completionSequence(w)}))};
+  return {compact, completion_time_semantics:'confirmation_time_not_execution_start',exercise_array_semantics:'editable_list_order',workouts:workouts.map(w=>({workout_id:w.id,timing:workoutTime(w),counts:workoutCounts(w),completion_sequence:completionSequence(w)}))};
 }
 export function compactAnalysisData(data) {
   const copy=structuredClone(data);

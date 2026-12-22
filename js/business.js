@@ -1,3 +1,4 @@
+import {validPauses} from './workout-time.js';
 import {restTimerIsLinked} from './rest-timer.js';
 import { collections } from './validation.js';
 import {reserveKind} from './workout-review.js';
@@ -30,6 +31,7 @@ export function businessErrors(data) {
   });
   data.workouts.forEach((w, i) => {
     const p = `workouts[${i}]`;
+    check(validPauses(w),p+'.pause_intervals','暂停须按时间排列、不重叠且位于训练内，仅进行中训练的最后一次可未结束');
     check(!w.plan_version_id || versions.has(w.plan_version_id), p + '.plan_version_id', '引用不存在');
     check(!w.plan_sync_version_id || versions.has(w.plan_sync_version_id), p + '.plan_sync_version_id', '计划更新版本引用不存在');
     check(date(w.started_at), p + '.started_at', '需要带时区的时间');

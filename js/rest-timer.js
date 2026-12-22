@@ -1,3 +1,4 @@
+import {paused} from './workout-time.js';
 import { activityType } from './workout-review.js';
 export const DEFAULT_REST_SECONDS = 90;
 export const MAX_REST_SECONDS = 86400;
@@ -88,6 +89,7 @@ function stillCounting(timer, now) {
 export function timerAfterSetChange(settings, workout, instance, set, now = Date.now()) {
   const current = settings.rest_timer || null;
   if (workout.status !== 'active') return current;
+  if (paused(workout)) return null;
   const own = current?.workout_id === workout.id;
   if (!set.completed) {
     if (!own || current.set_id !== set.id) return current;
@@ -116,6 +118,6 @@ export function formatRestTime(milliseconds) {
 export function restTimerIsLinked(timer, data) {
   if (!timer) return true;
   const workout = data.workouts.find(w => w.id === timer.workout_id && w.status === 'active');
-  if (!workout) return false;
+  if (!workout || paused(workout)) return false;
   return timer.set_id === null || workout.exercises.some(e => activityType(e.snapshot)==='strength' && e.sets.some(s => s.id === timer.set_id && s.completed));
 }

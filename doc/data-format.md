@@ -102,3 +102,9 @@ Exercise 可选 `weight_basis`：`plates_total_excluding_sled`（额外挂片总
 历史归属纠正保留原 `plan_version_id`、组和修正链。用户可以仅保存历史，或在当次或稍后确认同步。同步只处理最新计划中可唯一匹配的原动作，排除仅本次替代、重复歧义、已存在的目标及不可用动作。新版本基于最新计划创建，保留组数、顺序和其他目标，移除被替换项的 `target_weight`。历史记录的 `plan_sync_version_id` 和 `plan_sync_structure` 指向此次同步结果，随历史和新版本一起提交。后续预填仍按已修正动作的 ID 和兼容口径查找。
 
 [原生迁移](phase-ii-plan.md)以完整的 1.0 备份为输入。二阶段提出的生活记录与联合导出尚未加入本格式。
+
+## 分段训练（v0.1.20）
+
+Workout 可选 `pause_intervals`，缺省按无暂停处理。区间含带时区的 `started_at`、`ended_at` 和可选字符串 `notes`。区间按时间排序、互不重叠，位于训练起止之间。只有 active 训练的末段可用 null 结束时间表示暂停中，此时不能存在组间计时器。暂停中结束训练时以同一时间关闭区间。恢复应用不会自动继续训练。
+
+完整与精简分析均在 `analysis_metadata.workouts[].timing` 提供 `elapsed_seconds`、`paused_seconds` 与 `training_seconds`（前两者之差）。异常起止时间返回 null。正常组间休息计入训练。暂停原因随记录导出。分析组间时间时扣除相交的主动暂停，剩余时间仍包含动作执行与确认。
